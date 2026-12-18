@@ -276,6 +276,15 @@ $parsed = cinatra_parse_widget_theme($theme_good);
 check('a good body gives each of the eleven roles', count($parsed) === 11 && array_keys($parsed) === $theme_roles);
 check('each value is the #rrggbb of the body', $parsed['--cinatra-widget-surface'] === '#101010');
 $with_new = $theme_head . ':root{' . implode(';', $theme_decls) . ";--cinatra-widget-future-role:#abcdef}\n";
+check('a body without one of the eleven roles is refused: the theme applies whole or not at all',
+    cinatra_parse_widget_theme($theme_head . ':root{' . implode(';', array_slice($theme_decls, 1)) . "}\n") === []
+    && cinatra_parse_widget_theme($theme_head . ":root{--cinatra-widget-surface:#111111}\n") === []);
+check('CRLF line ends, a second final line end, a semicolon before the brace and 33 declarations are refused',
+    cinatra_parse_widget_theme(str_replace("\n", "\r\n", $theme_good)) === []
+    && cinatra_parse_widget_theme($theme_good . "\n") === []
+    && cinatra_parse_widget_theme($theme_head . ':root{' . implode(';', $theme_decls) . ";}\n") === []
+    && cinatra_parse_widget_theme($theme_head . ':root{' . implode(';', array_merge($theme_decls,
+        array_map(static function ($i) { return '--cinatra-widget-extra-' . chr(97 + $i) . ':#000000'; }, range(0, 21)))) . "}\n") === []);
 check('a role this plugin does not know is left out, the rest stays',
     count(cinatra_parse_widget_theme($with_new)) === 11
     && !array_key_exists('--cinatra-widget-future-role', cinatra_parse_widget_theme($with_new)));
@@ -284,12 +293,12 @@ check('another format version is refused',
 check('a name twice is refused',
     cinatra_parse_widget_theme($theme_head . ":root{--cinatra-widget-surface:#111111;--cinatra-widget-surface:#222222}\n") === []);
 check('a value that is not #rrggbb is refused (a word, a function, upper case, 3 digits)',
-    cinatra_parse_widget_theme($theme_head . ":root{--cinatra-widget-surface:red}\n") === []
-    && cinatra_parse_widget_theme($theme_head . ":root{--cinatra-widget-surface:rgb(0,0,0)}\n") === []
-    && cinatra_parse_widget_theme($theme_head . ":root{--cinatra-widget-surface:#FFFFFF}\n") === []
-    && cinatra_parse_widget_theme($theme_head . ":root{--cinatra-widget-surface:#fff}\n") === []);
+    cinatra_parse_widget_theme(str_replace('#101010', 'red', $theme_good)) === []
+    && cinatra_parse_widget_theme(str_replace('#101010', 'rgb(0,0,0)', $theme_good)) === []
+    && cinatra_parse_widget_theme(str_replace('#101010', '#FFFFFF', $theme_good)) === []
+    && cinatra_parse_widget_theme(str_replace('#101010', '#fff', $theme_good)) === []);
 check('a body that closes the rule and opens markup is refused',
-    cinatra_parse_widget_theme($theme_head . ":root{--cinatra-widget-surface:#ffffff}</style><script>alert(1)</script>\n") === []);
+    cinatra_parse_widget_theme(str_replace("}\n", "}</style><script>alert(1)</script>\n", $theme_good)) === []);
 check('a second rule, a property of another prefix, and text after the rule are refused',
     cinatra_parse_widget_theme($theme_good . "body{display:none}\n") === []
     && cinatra_parse_widget_theme($theme_head . ":root{--other:#ffffff}\n") === []
@@ -357,17 +366,30 @@ echo "Test: a value in the cache that is not a colour never reaches the page\n";
 reset_fixture();
 $GLOBALS['cinatra_test']['remote_post'] = ['response' => ['code' => 200], 'body' => $theme_good];
 cinatra_widget_theme();
+$theme_cache_key = '';
 foreach ($GLOBALS['cinatra_test']['transients'] as $theme_key => $theme_value) {
     if (strpos($theme_key, 'cinatra_widget_theme_') === 0) {
-        $GLOBALS['cinatra_test']['transients'][$theme_key] = [
-            '--cinatra-widget-surface' => 'red;}</style><script>alert(1)</script>',
-            '--cinatra-widget-foreground' => '#123456',
-            '--not-a-role' => '#654321',
-        ];
+        $theme_cache_key = $theme_key;
     }
 }
-check('only the known name with a hex value is printed',
-    cinatra_widget_theme_css() === '#cinatra-root,#cw-fallback-btn,#cw-fallback-error{--cinatra-widget-foreground:#123456}');
+check('the theme has one cache entry', $theme_cache_key !== '');
+foreach ([
+    'markup'           => 'red;}</style><script>alert(1)</script>',
+    'three digits'     => '#fff',
+    'upper case'       => '#FFFFFF',
+    'a final line end' => "#ffffff\n",
+    'not a string'     => ['#ffffff'],
+] as $theme_case => $theme_bad) {
+    $GLOBALS['cinatra_test']['transients'][$theme_cache_key] = array_merge($parsed, ['--cinatra-widget-surface' => $theme_bad]);
+    check("$theme_case in one role: nothing is printed", cinatra_widget_theme_css() === '');
+}
+$theme_partial = $parsed;
+unset($theme_partial['--cinatra-widget-logo']);
+$GLOBALS['cinatra_test']['transients'][$theme_cache_key] = $theme_partial;
+check('a cached map without one role: nothing is printed', cinatra_widget_theme_css() === '');
+$GLOBALS['cinatra_test']['transients'][$theme_cache_key] = array_merge($parsed, ['--not-a-role' => '#654321']);
+check('a name outside the list is never printed',
+    strpos(cinatra_widget_theme_css(), '--not-a-role') === false && strpos(cinatra_widget_theme_css(), '#cinatra-root,') === 0);
 
 echo "Test: without an instance URL there is no read\n";
 reset_fixture();

@@ -14,7 +14,7 @@
 	width: 32px;
 	height: 32px;
 	border-radius: 9999px;
-	background: var(--cinatra-widget-launcher, ButtonFace);
+	background-color: var(--cinatra-widget-launcher, ButtonFace);
 	color: var(--cinatra-widget-logo, ButtonText);
 	border: 1.5px solid var(--cinatra-widget-launcher-border, ButtonBorder);
 	cursor: pointer;
@@ -28,7 +28,7 @@
 }
 
 #cw-fallback-btn:hover {
-	background: var(--cinatra-widget-hover, ButtonFace);
+	background-color: var(--cinatra-widget-hover, ButtonFace);
 }
 
 #cw-fallback-error {
@@ -36,7 +36,7 @@
 	bottom: 110px;
 	right: 24px;
 	width: 280px;
-	background: var(--cinatra-widget-surface, Canvas);
+	background-color: var(--cinatra-widget-surface, Canvas);
 	color: var(--cinatra-widget-foreground, CanvasText);
 	border: 1px solid var(--cinatra-widget-border, ButtonBorder);
 	border-radius: 16px;

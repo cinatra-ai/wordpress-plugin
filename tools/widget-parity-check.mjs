@@ -415,22 +415,64 @@ assert(
 // The chrome follows the theme of the instance. The widget holds no colour of
 // its own: each colour is a `--cinatra-widget-*` custom property that the CMS
 // server prints on the host element, with a CSS system colour as the fallback.
-// A literal that comes back would pin one palette again, on both hosts. The one
-// colour function that stays is the black alpha of the two drop shadows.
-const HEX_COLOUR_RE = /#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![0-9a-zA-Z_-])/g;
-const COLOUR_FUNCTION_RE = /\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\s*\([^)]*\)/g;
-const SHADOW_BLACK_RE = /^rgba\(0,0,0,0\.\d+\)$/;
-const hexColours = code.match(HEX_COLOUR_RE) || [];
-const colourFunctions = (code.match(COLOUR_FUNCTION_RE) || []).filter((hit) => !SHADOW_BLACK_RE.test(hit));
+// A literal that comes back would pin one palette again, on both hosts.
+//
+// The check reads the DECLARATIONS of the chrome style sheet, not only the
+// text for a hex pattern: `background: red` and `RGB(255 0 0)` are literals
+// too. A colour property may hold only theme references (plus `none`, `solid`
+// and a pixel length); a colour slot is `background-color`, never the
+// `background` shorthand, so a property value can never start a request with
+// `url()`. The one colour function that stays is the black alpha of a
+// `box-shadow`, and it is allowed in that property only. Outside the style
+// sheet, script code sets no colour through `.style` and holds no colour
+// function or hex colour at all.
+const THEME_REF_RE = /var\(--cinatra-widget-[a-z-]+, (?:Canvas|CanvasText|ButtonFace|ButtonText|ButtonBorder)\)/g;
+const COLOUR_PROPS = new Set([
+  "color", "background", "background-color", "background-image", "border", "border-top", "border-right",
+  "border-bottom", "border-left", "border-color", "outline", "outline-color", "fill", "stroke",
+  "caret-color", "text-decoration", "text-decoration-color", "text-shadow", "column-rule", "accent-color",
+]);
+const ANY_COLOUR_VALUE_RE = /#[0-9a-f]{3,8}(?![0-9a-z_-])|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\s*\(/i;
+const SHADOW_VALUE_RE = /^(?:-?[\d.]+(?:px)?\s+){2,4}rgba\(0,0,0,0\.\d+\)$/;
+const styleArray = (code.match(/style\.textContent\s*=\s*\[([\s\S]*?)\]\.join\(/) || [])[1] || "";
+const chromeCss = (styleArray.match(/'(?:[^'\\]|\\.)*'/g) || []).map((quoted) => quoted.slice(1, -1)).join("\n");
+const badColourDecls = [];
+let themeRefs = 0;
+for (const ruleBody of chromeCss.match(/\{[^}]*\}/g) || []) {
+  for (const decl of ruleBody.slice(1, -1).split(";")) {
+    const colon = decl.indexOf(":");
+    if (colon < 0) continue;
+    const prop = decl.slice(0, colon).trim().toLowerCase();
+    const value = decl.slice(colon + 1).trim();
+    if (prop === "box-shadow") {
+      if (!SHADOW_VALUE_RE.test(value)) badColourDecls.push(decl.trim());
+    } else if (COLOUR_PROPS.has(prop)) {
+      const rest = value.replace(THEME_REF_RE, () => { themeRefs++; return ""; });
+      if (prop === "background" ? rest.trim() !== "none" : !/^(?:\s|none|solid|0|[\d.]+px)*$/.test(rest)) {
+        badColourDecls.push(decl.trim());
+      }
+    } else if (ANY_COLOUR_VALUE_RE.test(value)) {
+      badColourDecls.push(decl.trim());
+    }
+  }
+}
+// Outside the style sheet: no colour at all.
+const codeOutsideChromeCss = code.replace(styleArray, "");
+const scriptColourHit = (codeOutsideChromeCss.match(ANY_COLOUR_VALUE_RE) || [])[0] || "";
+const styleColourWrite = (code.match(/\.style\s*\.\s*(?:color|background|backgroundColor|backgroundImage|borderColor|border|outline|fill|stroke)\s*=/) || [])[0] || "";
 assert(
   "0d — the chrome holds no colour literal: each colour is a custom property of the widget theme",
-  hexColours.length === 0 &&
-    colourFunctions.length === 0 &&
-    (code.match(/var\(--cinatra-widget-[a-z-]+, [A-Za-z]+\)/g) || []).length >= 12 &&
+  chromeCss.length > 0 &&
+    badColourDecls.length === 0 &&
+    scriptColourHit === "" &&
+    styleColourWrite === "" &&
+    themeRefs >= 12 &&
     /var\s+LOGO_COLOR\s*=\s*'currentColor'/.test(code),
-  hexColours.length + colourFunctions.length > 0
-    ? `colour literal(s) in the widget: ${[...hexColours, ...colourFunctions].slice(0, 4).join(", ")}`
-    : "the chrome no longer reads the `--cinatra-widget-*` properties with a system colour fallback, or the logo no longer takes `currentColor`",
+  badColourDecls.length > 0
+    ? `a colour that is not a theme reference: ${badColourDecls.slice(0, 3).join(" | ")}`
+    : scriptColourHit || styleColourWrite
+      ? `script code outside the chrome style sheet sets a colour: ${scriptColourHit || styleColourWrite}`
+      : "the chrome no longer reads the `--cinatra-widget-*` properties with a system colour fallback, or the logo no longer takes `currentColor`",
 );
 
 // ---------------------------------------------------------------------------

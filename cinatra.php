@@ -2461,8 +2461,8 @@ add_action( 'add_option_cinatra_instance_id', 'cinatra_on_instance_identity_adde
 //
 // THE TEXT OF THE RESPONSE IS NEVER PRINTED. cinatra_parse_widget_theme() holds
 // the whole body to one anchored grammar and gives back a map of known names
-// to `#rrggbb` values. Only that map is cached, and only values that pass
-// sanitize_hex_color() reach the page, under names this file writes itself.
+// to `#rrggbb` values. Only that map is cached, and only values that match
+// `#rrggbb` again at print time reach the page, under names this file writes.
 //
 // When the read fails, nothing is printed. The style sheet and the widget
 // script then show CSS system colours.
@@ -2496,7 +2496,9 @@ function cinatra_widget_theme_roles(): array {
  * format version, then one `:root{...}` rule whose declarations are
  * `--cinatra-widget-<name>:#rrggbb`. A body of another version, a body with a
  * name twice, and a body with any other character give an empty map. A name
- * this plugin does not know is left out, so the instance can add a role.
+ * this plugin does not know is left out, so the instance can add a role. A
+ * body without each role this plugin knows is refused: the theme applies whole
+ * or not at all.
  *
  * @param string $body The response body.
  * @return array<string,string> Known property name => `#rrggbb`. Empty when the body is refused.
@@ -2526,6 +2528,11 @@ function cinatra_parse_widget_theme( string $body ): array {
 		if ( in_array( $name, $known, true ) ) {
 			$values[ $name ] = $hex;
 		}
+	}
+	// All roles or none: a ground of the theme with an ink of the system (or
+	// the reverse) can be unreadable.
+	if ( count( $values ) !== count( $known ) ) {
+		return array();
 	}
 	return $values;
 }
@@ -2573,6 +2580,10 @@ function cinatra_widget_theme(): array {
 		return $cached;
 	}
 
+	// Hold the place before the request: a second admin page that loads in
+	// the same moment reads this empty map and makes no request of its own.
+	set_transient( $key, array(), 30 );
+
 	$values   = array();
 	$response = cinatra_server_get(
 		$endpoint,
@@ -2594,8 +2605,9 @@ function cinatra_widget_theme(): array {
  *
  * The rule sits on the host element of the widget and on the fallback chrome,
  * not on `:root`, so no other part of the admin page takes the properties.
- * Each name comes from cinatra_widget_theme_roles(); each value passes
- * sanitize_hex_color() again here, whatever the cache holds.
+ * Each name comes from cinatra_widget_theme_roles(); each value must be a
+ * lower-case `#rrggbb` again here, whatever the cache holds. One role that is
+ * absent or not such a value gives '': the theme applies whole or not at all.
  *
  * @return string The CSS text.
  */
@@ -2603,13 +2615,11 @@ function cinatra_widget_theme_css(): string {
 	$values       = cinatra_widget_theme();
 	$declarations = array();
 	foreach ( cinatra_widget_theme_roles() as $name ) {
-		$hex = isset( $values[ $name ] ) && is_string( $values[ $name ] ) ? sanitize_hex_color( $values[ $name ] ) : '';
-		if ( '' !== (string) $hex ) {
-			$declarations[] = $name . ':' . $hex;
+		$hex = $values[ $name ] ?? null;
+		if ( ! is_string( $hex ) || 1 !== preg_match( '/\A#[0-9a-f]{6}\z/', $hex ) ) {
+			return '';
 		}
-	}
-	if ( empty( $declarations ) ) {
-		return '';
+		$declarations[] = $name . ':' . $hex;
 	}
 	return '#cinatra-root,#cw-fallback-btn,#cw-fallback-error{' . implode( ';', $declarations ) . '}';
 }
