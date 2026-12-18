@@ -2,548 +2,549 @@
 # This file is distributed under the GPL-2.0-or-later.
 msgid ""
 msgstr ""
+"Content-Transfer-Encoding: 8bit\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language-Team: Cinatra <support@cinatra.ai>\n"
+"Last-Translator: Cinatra <support@cinatra.ai>\n"
+"MIME-Version: 1.0\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"POT-Creation-Date: 2026-11-25T21:18:25+00:00\n"
 "Project-Id-Version: Cinatra 0.1.7\n"
 "Report-Msgid-Bugs-To: https://cinatra.ai\n"
-"Last-Translator: Cinatra <support@cinatra.ai>\n"
-"Language-Team: Cinatra <support@cinatra.ai>\n"
-"MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=UTF-8\n"
-"Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-25T21:18:25+00:00\n"
-"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: cinatra\n"
+"X-Generator: WP-CLI 3.0.1\n"
 
 #. Plugin Name of the plugin
 #. Author of the plugin
-#: cinatra.php
-#: cinatra.php:437
-#: cinatra.php:4536
+#: cinatra.php:3
+#: cinatra.php:7
+#: cinatra.php:441
+#: cinatra.php:4714
 msgid "Cinatra"
 msgstr ""
 
 #. Plugin URI of the plugin
-#: cinatra.php
+#: cinatra.php:4
 msgid "https://cinatra.ai"
 msgstr ""
 
 #. Description of the plugin
-#: cinatra.php
+#: cinatra.php:5
 msgid "Embeds the Cinatra AI assistant chat widget in WordPress admin. Floating button bottom-right; opens chat panel on click."
 msgstr ""
 
-#: cinatra.php:436
-#: cinatra.php:487
+#: cinatra.php:440
+#: cinatra.php:491
 msgid "Cinatra Settings"
 msgstr ""
 
-#: cinatra.php:448
+#: cinatra.php:452
 msgid "Settings"
 msgstr ""
 
-#: cinatra.php:490
+#: cinatra.php:494
 msgid "Connect to Cinatra"
 msgstr ""
 
-#: cinatra.php:492
+#: cinatra.php:496
 msgid "Enter your Cinatra instance URL and click Connect. You will be sent to Cinatra to approve the connection; the integration credential is then provisioned automatically and stored on this server. You never copy or paste a key."
 msgstr ""
 
-#: cinatra.php:498
+#: cinatra.php:502
 msgid "Cinatra instance URL"
 msgstr ""
 
-#: cinatra.php:511
+#: cinatra.php:515
 msgid "Connect with Cinatra"
 msgstr ""
 
-#: cinatra.php:514
+#: cinatra.php:518
 msgid "Currently connected. Reconnecting replaces the stored credential."
 msgstr ""
 
-#: cinatra.php:520
+#: cinatra.php:524
 msgid "No browser redirect? Use a connection string instead"
 msgstr ""
 
-#: cinatra.php:525
+#: cinatra.php:529
 msgid "Connection string from Cinatra"
 msgstr ""
 
-#: cinatra.php:535
+#: cinatra.php:539
 msgid "Connect with code"
 msgstr ""
 
-#: cinatra.php:543
+#: cinatra.php:547
 msgid "Advanced / manual configuration"
 msgstr ""
 
-#: cinatra.php:544
+#: cinatra.php:548
 msgid "Most sites should use Connect above. These fields let you set or override the connection manually."
 msgstr ""
 
-#: cinatra.php:549
+#: cinatra.php:553
 msgid "Cinatra URL"
 msgstr ""
 
 #. translators: %s: example URL
-#: cinatra.php:564
+#: cinatra.php:568
 #, php-format
 msgid "Base URL of your Cinatra instance (e.g. %s)."
 msgstr ""
 
-#: cinatra.php:572
+#: cinatra.php:576
 msgid "API Key"
 msgstr ""
 
-#: cinatra.php:581
+#: cinatra.php:585
 msgid "(stored — leave blank to keep)"
 msgstr ""
 
-#: cinatra.php:584
+#: cinatra.php:588
 msgid "Bearer token from Cinatra at"
 msgstr ""
 
-#: cinatra.php:586
+#: cinatra.php:590
 msgid "Leave blank to keep the stored value."
 msgstr ""
 
-#: cinatra.php:591
+#: cinatra.php:595
 msgid "Agent Instance ID"
 msgstr ""
 
-#: cinatra.php:602
+#: cinatra.php:606
 msgid "WordPress instance ID copied from Cinatra. Required for the agent to resolve which WordPress site to edit."
 msgstr ""
 
-#: cinatra.php:606
+#: cinatra.php:610
 msgid "Publish Webhooks"
 msgstr ""
 
-#: cinatra.php:610
+#: cinatra.php:614
 msgid "Provisioned."
 msgstr ""
 
-#: cinatra.php:611
+#: cinatra.php:615
 msgid "Publish events are signed and delivered to your Cinatra instance."
 msgstr ""
 
-#: cinatra.php:613
+#: cinatra.php:617
 msgid "Not provisioned."
 msgstr ""
 
-#: cinatra.php:614
+#: cinatra.php:618
 msgid "Use \"Connect with Cinatra\" (or reconnect) to provision publish webhooks. The signing credentials are issued by your Cinatra instance during the connection — there is nothing to paste here."
 msgstr ""
 
 #. translators: 1: plugin name, 2: parenthesized version suffix shown when the installed version is known (may be empty)
-#: cinatra.php:792
+#: cinatra.php:796
 #, php-format
 msgid "%1$s%2$s is active."
 msgstr ""
 
-#: cinatra.php:804
+#: cinatra.php:808
 msgid "Activate it on the Installed Plugins screen"
 msgstr ""
 
 #. translators: 1: plugin name, 2: parenthesized version suffix shown when the installed version is known (may be empty), 3: "Activate it..." link HTML
-#: cinatra.php:810
+#: cinatra.php:814
 #, php-format
 msgid "%1$s%2$s is installed but not active. %3$s"
 msgstr ""
 
 #. translators: 1: plugin name, 2: download/info link HTML
-#: cinatra.php:828
+#: cinatra.php:832
 #, php-format
 msgid "%1$s is not installed. %2$s"
 msgstr ""
 
-#: cinatra.php:867
+#: cinatra.php:871
 msgid "Site AI stack"
 msgstr ""
 
-#: cinatra.php:869
+#: cinatra.php:873
 msgid "The Cinatra assistant works without the items below, but installing them unlocks WordPress AI tools — letting the assistant read and edit your site content directly from the chat."
 msgstr ""
 
-#: cinatra.php:876
+#: cinatra.php:880
 msgid "WordPress version meets the requirement for AI tools."
 msgstr ""
 
 #. translators: 1: minimum required WordPress version, 2: the WordPress version this site is currently running
-#: cinatra.php:879
+#: cinatra.php:883
 #, php-format
 msgid "WordPress %1$s or newer is required for AI tools (this site is running %2$s)."
 msgstr ""
 
-#: cinatra.php:887
+#: cinatra.php:891
 msgid "PHP version meets the requirement for AI tools."
 msgstr ""
 
 #. translators: 1: minimum required PHP version, 2: the PHP version this server is currently running
-#: cinatra.php:890
+#: cinatra.php:894
 #, php-format
 msgid "PHP %1$s or newer is required for AI tools (this server is running %2$s)."
 msgstr ""
 
-#: cinatra.php:898
+#: cinatra.php:902
 msgid "Site is served over HTTPS."
 msgstr ""
 
-#: cinatra.php:899
+#: cinatra.php:903
 msgid "Site is not served over HTTPS — HTTPS is required for AI tools."
 msgstr ""
 
-#: cinatra.php:903
+#: cinatra.php:907
 msgid "WordPress MCP Adapter"
 msgstr ""
 
-#: cinatra.php:905
+#: cinatra.php:909
 msgid "Download the WordPress MCP Adapter from GitHub"
 msgstr ""
 
-#: cinatra.php:909
+#: cinatra.php:913
 msgid "Enable Abilities for MCP"
 msgstr ""
 
-#: cinatra.php:911
+#: cinatra.php:915
 msgid "Get Enable Abilities for MCP from wordpress.org"
 msgstr ""
 
 #. translators: %s: the signed-in user's WordPress role slug (e.g. "administrator")
-#: cinatra.php:918
+#: cinatra.php:922
 #, php-format
 msgid "Signed in as: %s."
 msgstr ""
 
 #. translators: %s: URL to WordPress MCP Adapter releases
-#: cinatra.php:929
+#: cinatra.php:933
 #, php-format
 msgid "The WordPress MCP Adapter is distributed via GitHub Releases (%s) and is not in the wordpress.org directory. Install it manually and activate it like any other plugin."
 msgstr ""
 
-#: cinatra.php:930
+#: cinatra.php:934
 msgid "WordPress/mcp-adapter"
 msgstr ""
 
-#: cinatra.php:988
+#: cinatra.php:992
 msgid "WordPress AI tools are not enabled:"
 msgstr ""
 
-#: cinatra.php:989
+#: cinatra.php:993
 msgid "To let the Cinatra assistant read and edit your WordPress content, install and activate the WordPress MCP Adapter. The chat widget works without it."
 msgstr ""
 
-#: cinatra.php:991
+#: cinatra.php:995
 msgid "Get the WordPress MCP Adapter"
 msgstr ""
 
-#: cinatra.php:999
+#: cinatra.php:1003
 msgid "Cinatra:"
 msgstr ""
 
-#: cinatra.php:1000
+#: cinatra.php:1004
 msgid "The Agent Instance ID is not set — the AI assistant will not be able to edit content. Set it in the manual configuration below."
 msgstr ""
 
-#: cinatra.php:1006
+#: cinatra.php:1010
 msgid "Cinatra publish webhooks are paused:"
 msgstr ""
 
-#: cinatra.php:1007
+#: cinatra.php:1011
 msgid "This site has a publish-webhook subscription but no server-issued webhook credentials. Reconnect this site to your Cinatra instance (\"Connect with Cinatra\") to provision them — publish events are not delivered until then."
 msgstr ""
 
-#: cinatra.php:1389
-#: cinatra.php:1459
-#: cinatra.php:1515
+#: cinatra.php:1393
+#: cinatra.php:1463
+#: cinatra.php:1519
 msgid "You do not have permission to do this."
 msgstr ""
 
-#: cinatra.php:1396
+#: cinatra.php:1400
 msgid "Enter a valid https Cinatra instance URL."
 msgstr ""
 
-#: cinatra.php:1470
+#: cinatra.php:1474
 msgid "Cinatra did not return an authorization code. Connection cancelled."
 msgstr ""
 
-#: cinatra.php:1482
+#: cinatra.php:1486
 msgid "This connection request expired or did not match. Please try again."
 msgstr ""
 
-#: cinatra.php:1522
+#: cinatra.php:1526
 msgid "That connection string is not valid."
 msgstr ""
 
-#: cinatra.php:1667
+#: cinatra.php:1671
 msgid "Could not complete the connection. Check the URL and try again, or contact your administrator."
 msgstr ""
 
-#: cinatra.php:1702
+#: cinatra.php:1706
 msgid "Connected to Cinatra. The integration credential is stored on this server."
 msgstr ""
 
-#: cinatra.php:1918
+#: cinatra.php:1922
 msgid "You do not have permission to install plugins on this site."
 msgstr ""
 
-#: cinatra.php:2115
+#: cinatra.php:2119
 msgid "An install is already in progress for the WordPress MCP Adapter. Please wait for it to finish."
 msgstr ""
 
-#: cinatra.php:2127
+#: cinatra.php:2131
 msgid "Could not download the WordPress MCP Adapter. Check the server's outbound network access and try again."
 msgstr ""
 
-#: cinatra.php:2134
+#: cinatra.php:2138
 msgid "The downloaded file failed a safety check. Nothing was installed."
 msgstr ""
 
 #. translators: %s: URL of the GitHub release page
-#: cinatra.php:2146
+#: cinatra.php:2150
 #, php-format
 msgid "Checksum mismatch — the download may be corrupted or tampered with. Nothing was installed. Install manually from %s if this persists."
 msgstr ""
 
-#: cinatra.php:2159
+#: cinatra.php:2163
 msgid "Checksum mismatch on re-verification. Nothing was installed."
 msgstr ""
 
-#: cinatra.php:2172
+#: cinatra.php:2176
 msgid "The WordPress MCP Adapter was installed, checksum-verified, and activated."
 msgstr ""
 
-#: cinatra.php:2173
+#: cinatra.php:2177
 msgid "The WordPress MCP Adapter was installed and checksum-verified. Activate it from the Plugins screen when ready."
 msgstr ""
 
-#: cinatra.php:2176
+#: cinatra.php:2180
 msgid "The WordPress MCP Adapter was installed, but its version does not match what this plugin expects. It has been LEFT INACTIVE for manual inspection — it was NOT auto-removed or auto-activated."
 msgstr ""
 
-#: cinatra.php:2178
+#: cinatra.php:2182
 msgid "The WordPress MCP Adapter download passed its checksum check, but installation failed. Nothing was activated."
 msgstr ""
 
-#: cinatra.php:2203
+#: cinatra.php:2207
 msgid "An install is already in progress for the Abilities plugin. Please wait for it to finish."
 msgstr ""
 
-#: cinatra.php:2220
+#: cinatra.php:2224
 msgid "Could not reach the wordpress.org plugin directory. Try again later."
 msgstr ""
 
-#: cinatra.php:2235
+#: cinatra.php:2239
 msgid "The Abilities plugin was installed and activated."
 msgstr ""
 
-#: cinatra.php:2236
+#: cinatra.php:2240
 msgid "The Abilities plugin was installed. Activate it from the Plugins screen when ready."
 msgstr ""
 
-#: cinatra.php:2239
+#: cinatra.php:2243
 msgid "Installation of the Abilities plugin failed."
 msgstr ""
 
-#: cinatra.php:2271
+#: cinatra.php:2275
 msgid "One-click install"
 msgstr ""
 
-#: cinatra.php:2273
+#: cinatra.php:2277
 msgid "Installs are checksum-verified where applicable and never run automatically — each requires this explicit click."
 msgstr ""
 
-#: cinatra.php:2281
-#: cinatra.php:2302
+#: cinatra.php:2285
+#: cinatra.php:2306
 msgid "Activate after installing"
 msgstr ""
 
 #. translators: %s: pinned plugin version, e.g. 0.5.0
-#: cinatra.php:2287
+#: cinatra.php:2291
 #, php-format
 msgid "Install WordPress MCP Adapter v%s (checksum-verified)"
 msgstr ""
 
-#: cinatra.php:2304
+#: cinatra.php:2308
 msgid "Install Abilities plugin (enable-abilities-for-mcp)"
 msgstr ""
 
-#: cinatra.php:2514
+#: cinatra.php:2692
 msgid "No Cinatra instance URL is configured."
 msgstr ""
 
-#: cinatra.php:2515
+#: cinatra.php:2693
 msgid "Cinatra is reachable but the widget has not loaded yet. Try refreshing the page."
 msgstr ""
 
 #. translators: %s: instance URL
-#: cinatra.php:2517
+#: cinatra.php:2695
 #, php-format
 msgid "Cannot reach %s. Check that your Cinatra instance is running."
 msgstr ""
 
-#: cinatra.php:2592
+#: cinatra.php:2770
 msgid "Cinatra AI Assistant"
 msgstr ""
 
-#: cinatra.php:2600
+#: cinatra.php:2778
 msgid "Cinatra is unavailable"
 msgstr ""
 
-#: cinatra.php:2601
+#: cinatra.php:2779
 msgid "Close"
 msgstr ""
 
-#: cinatra.php:2603
+#: cinatra.php:2781
 msgid "Could not connect to your Cinatra instance."
 msgstr ""
 
-#: cinatra.php:2779
+#: cinatra.php:2957
 msgid "event_type and target_url are required."
 msgstr ""
 
-#: cinatra.php:2789
+#: cinatra.php:2967
 msgid "Maximum number of webhook subscriptions reached."
 msgstr ""
 
-#: cinatra.php:2835
+#: cinatra.php:3013
 msgid "Subscription not found."
 msgstr ""
 
-#: cinatra.php:3478
+#: cinatra.php:3656
 msgid "Post not found."
 msgstr ""
 
-#: cinatra.php:3481
+#: cinatra.php:3659
 msgid "This object cannot be previewed."
 msgstr ""
 
-#: cinatra.php:3485
+#: cinatra.php:3663
 msgid "This post type cannot be previewed."
 msgstr ""
 
-#: cinatra.php:4365
+#: cinatra.php:4543
 msgid "The post does not exist or you are not allowed to edit it."
 msgstr ""
 
-#: cinatra.php:4391
+#: cinatra.php:4569
 msgid "The database could not read the post."
 msgstr ""
 
-#: cinatra.php:4495
+#: cinatra.php:4673
 msgid "Refusal code, present only when success is false."
 msgstr ""
 
-#: cinatra.php:4510
+#: cinatra.php:4688
 msgid "SHA-256 fingerprint of every column of the posts row as read ( meta and terms are outside it )."
 msgstr ""
 
-#: cinatra.php:4537
+#: cinatra.php:4715
 msgid "Cinatra abilities for reading a post and writing a reviewed change to it."
 msgstr ""
 
-#: cinatra.php:4558
+#: cinatra.php:4736
 msgid "Read a post for review"
 msgstr ""
 
-#: cinatra.php:4559
+#: cinatra.php:4737
 msgid "Read the raw stored title, content, excerpt, status, type, permalink and post_modified_gmt of a post or page, fresh from the database, with the row_token of the whole row."
 msgstr ""
 
-#: cinatra.php:4567
-#: cinatra.php:4922
+#: cinatra.php:4745
+#: cinatra.php:5100
 msgid "The numeric ID of the post or page."
 msgstr ""
 
-#: cinatra.php:4644
+#: cinatra.php:4822
 msgid "The input must be an object."
 msgstr ""
 
-#: cinatra.php:4649
+#: cinatra.php:4827
 msgid "The input contains an unknown field."
 msgstr ""
 
-#: cinatra.php:4653
+#: cinatra.php:4831
 msgid "post_id must be a positive integer."
 msgstr ""
 
-#: cinatra.php:4657
+#: cinatra.php:4835
 msgid "if_unmodified_since must be the post_modified_gmt value of the read the change is based on."
 msgstr ""
 
-#: cinatra.php:4662
+#: cinatra.php:4840
 msgid "expected must be an object."
 msgstr ""
 
-#: cinatra.php:4669
+#: cinatra.php:4847
 msgid "expected must hold exactly title, content, excerpt, status and row_token as read."
 msgstr ""
 
-#: cinatra.php:4673
+#: cinatra.php:4851
 msgid "expected.row_token must be the row_token of the read the change is based on."
 msgstr ""
 
-#: cinatra.php:4678
+#: cinatra.php:4856
 msgid "The expected before-values must be strings."
 msgstr ""
 
-#: cinatra.php:4688
+#: cinatra.php:4866
 msgid "Field values must be strings."
 msgstr ""
 
-#: cinatra.php:4695
+#: cinatra.php:4873
 msgid "status may only be \"draft\". This ability never publishes."
 msgstr ""
 
-#: cinatra.php:4700
+#: cinatra.php:4878
 msgid "Nothing to write: give at least one of title, content, excerpt or status."
 msgstr ""
 
-#: cinatra.php:4794
+#: cinatra.php:4972
 msgid "This ability writes only published posts and drafts. Nothing was written."
 msgstr ""
 
-#: cinatra.php:4800
+#: cinatra.php:4978
 msgid "Another user is editing this post right now. Nothing was written."
 msgstr ""
 
-#: cinatra.php:4817
-#: cinatra.php:4869
+#: cinatra.php:4995
+#: cinatra.php:5047
 msgid "The post changed since it was read. Nothing was written."
 msgstr ""
 
-#: cinatra.php:4849
+#: cinatra.php:5027
 msgid "The posts table has a column name this ability cannot compare safely. Nothing was written."
 msgstr ""
 
-#: cinatra.php:4863
+#: cinatra.php:5041
 msgid "The database connection was lost during the write, so it is not known whether the change was stored. Read the post before trying again."
 msgstr ""
 
-#: cinatra.php:4866
+#: cinatra.php:5044
 msgid "The database update failed. Nothing was written."
 msgstr ""
 
-#: cinatra.php:4907
+#: cinatra.php:5085
 msgid "Written fields whose stored value differs from the sent value because WordPress removed HTML the user may not write."
 msgstr ""
 
-#: cinatra.php:4913
+#: cinatra.php:5091
 msgid "Write a reviewed change to a post"
 msgstr ""
 
-#: cinatra.php:4914
+#: cinatra.php:5092
 msgid "Write title, content and/or excerpt of a published post or draft (and optionally move it to draft) only if the post row is unchanged since the read the review was based on. Refuses with a code (post_changed, post_locked, unsupported_status, not_found, invalid or db_error) and then writes nothing."
 msgstr ""
 
-#: cinatra.php:4927
+#: cinatra.php:5105
 msgid "The post_modified_gmt value of the read the change is based on."
 msgstr ""
 
-#: cinatra.php:4943
+#: cinatra.php:5121
 msgid "The title, content, excerpt and status as read, byte for byte, and the row_token of that read; always all five."
 msgstr ""
 
-#: cinatra.php:4951
+#: cinatra.php:5129
 msgid "Only \"draft\": move the post to draft in the same write. Omit to keep the current status."
 msgstr ""
