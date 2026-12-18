@@ -20,18 +20,22 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 // Bump this version whenever the vendored widget asset or plugin UI changes so
 // browsers and WordPress invalidate their cached copy of cinatra-widget.js.
-// Keep CINATRA_THEME_* values in sync with the canonical Cinatra brand tokens.
 define( 'CINATRA_PLUGIN_VERSION', '0.1.7' );
 // Plugin↔core wire-contract version. Cinatra rejects unknown versions with an
 // admin-visible error. See the cinatra repo: contracts/wp-drupal-assistant/.
 // v2 drops the browser-side apiKey: the widget is served locally and streams
 // with a short-lived token minted by the same-origin REST broker below.
 define( 'CINATRA_CONTRACT_VERSION', 'v2' );
-define( 'CINATRA_THEME_ACCENT', '#2d4a8a' );
-define( 'CINATRA_THEME_ACCENT_HOVER', '#243e78' );
-define( 'CINATRA_THEME_ACCENT_SOFT', '#e6ede7' );
-define( 'CINATRA_THEME_ACCENT_SOFT_HOV', '#d8e7db' );
-define( 'CINATRA_THEME_LOGO_COLOR', '#7a2e3a' );
+// The widget theme: the colours of the chrome around the frame. This plugin
+// holds no colour of its own; the values come from the Cinatra instance. See
+// cinatra_widget_theme().
+define( 'CINATRA_WIDGET_THEME_PATH', '/embed/widget-theme.css' );
+define( 'CINATRA_WIDGET_THEME_FORMAT', 1 );
+// How long a read of the theme is kept, and how long a failed read is kept.
+define( 'CINATRA_WIDGET_THEME_TTL', 900 );
+define( 'CINATRA_WIDGET_THEME_MISS_TTL', 300 );
+// Upper bound on the theme file. The real file is under 600 bytes.
+define( 'CINATRA_WIDGET_THEME_MAX_BYTES', 2048 );
 // Upper bound on stored webhook subscriptions (DoS / unbounded-option guard).
 define( 'CINATRA_MAX_WEBHOOK_SUBSCRIPTIONS', 50 );
 
@@ -2444,6 +2448,173 @@ add_action( 'add_option_cinatra_instance_id', 'cinatra_on_instance_identity_adde
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
+// THE WIDGET THEME: the colours of the chrome around the frame.
+//
+// The launcher and the panel header are drawn by this page; the frame inside
+// is the Cinatra instance. The chrome shows the colours of the theme that the
+// instance runs. The instance serves them as one small style sheet
+// (CINATRA_WIDGET_THEME_PATH).
+//
+// THIS SERVER reads that file, never the browser. The widget promises that the
+// page makes no request to the instance before the panel opens, and that
+// promise stays. No credential leaves with the request: the file is public.
+//
+// THE TEXT OF THE RESPONSE IS NEVER PRINTED. cinatra_parse_widget_theme() holds
+// the whole body to one anchored grammar and gives back a map of known names
+// to `#rrggbb` values. Only that map is cached, and only values that pass
+// sanitize_hex_color() reach the page, under names this file writes itself.
+//
+// When the read fails, nothing is printed. The style sheet and the widget
+// script then show CSS system colours.
+// ---------------------------------------------------------------------------
+
+/**
+ * The custom properties of the widget theme that this plugin reads.
+ *
+ * @return string[] The property names.
+ */
+function cinatra_widget_theme_roles(): array {
+	return array(
+		'--cinatra-widget-surface',
+		'--cinatra-widget-foreground',
+		'--cinatra-widget-border',
+		'--cinatra-widget-header',
+		'--cinatra-widget-muted-foreground',
+		'--cinatra-widget-hover',
+		'--cinatra-widget-hover-foreground',
+		'--cinatra-widget-frame',
+		'--cinatra-widget-launcher',
+		'--cinatra-widget-launcher-border',
+		'--cinatra-widget-logo',
+	);
+}
+
+/**
+ * Parse the widget theme file of the instance.
+ *
+ * The whole body must match one anchored grammar: one comment line with the
+ * format version, then one `:root{...}` rule whose declarations are
+ * `--cinatra-widget-<name>:#rrggbb`. A body of another version, a body with a
+ * name twice, and a body with any other character give an empty map. A name
+ * this plugin does not know is left out, so the instance can add a role.
+ *
+ * @param string $body The response body.
+ * @return array<string,string> Known property name => `#rrggbb`. Empty when the body is refused.
+ */
+function cinatra_parse_widget_theme( string $body ): array {
+	if ( '' === $body || strlen( $body ) > CINATRA_WIDGET_THEME_MAX_BYTES ) {
+		return array();
+	}
+	$declaration = '--cinatra-widget-[a-z-]{1,40}:#[0-9a-f]{6}';
+	$grammar     = '/\A\/\* cinatra-widget-theme format=(\d{1,3}) pack=[a-z0-9-]{1,32} mode=light \*\/\n'
+		. ':root\{(' . $declaration . '(?:;' . $declaration . '){0,31})\}\n\z/';
+	if ( 1 !== preg_match( $grammar, $body, $match ) ) {
+		return array();
+	}
+	if ( CINATRA_WIDGET_THEME_FORMAT !== (int) $match[1] ) {
+		return array();
+	}
+	$known  = cinatra_widget_theme_roles();
+	$seen   = array();
+	$values = array();
+	foreach ( explode( ';', $match[2] ) as $pair ) {
+		list( $name, $hex ) = explode( ':', $pair, 2 );
+		if ( isset( $seen[ $name ] ) ) {
+			return array();
+		}
+		$seen[ $name ] = true;
+		if ( in_array( $name, $known, true ) ) {
+			$values[ $name ] = $hex;
+		}
+	}
+	return $values;
+}
+
+/**
+ * Perform a server-to-server (PHP→Cinatra) GET that follows no redirect.
+ *
+ * It goes through cinatra_server_post(), so the SSRF policy is the same one:
+ * wp_safe_remote_post() in production, and the request-scoped relaxation for
+ * the one validated CINATRA_BASE_URL origin. wp_safe_remote_post() sends the
+ * method the caller names (its own `POST` is only a default), so `method` =>
+ * `GET` makes this a GET. Redirects are off on both paths: a 3xx must not move
+ * the read to another host, scheme or port.
+ *
+ * @param string $endpoint The full request URL.
+ * @param array  $args     Request args.
+ * @return array|WP_Error The response.
+ */
+function cinatra_server_get( string $endpoint, array $args ) {
+	$args['method']      = 'GET';
+	$args['redirection'] = 0;
+	return cinatra_server_post( $endpoint, $args );
+}
+
+/**
+ * The colours of the widget theme, read from the instance and cached.
+ *
+ * A good read is kept for CINATRA_WIDGET_THEME_TTL seconds. A failed read is
+ * kept (as an empty map) for CINATRA_WIDGET_THEME_MISS_TTL seconds, so an
+ * instance that is down costs one short request in that time, not one for
+ * each admin page. The cache key holds the endpoint and the format version: a
+ * change of the instance URL reads again.
+ *
+ * @return array<string,string> Known property name => `#rrggbb`. Empty when there is no theme.
+ */
+function cinatra_widget_theme(): array {
+	$base = rtrim( (string) get_option( 'cinatra_url', '' ), '/' );
+	if ( '' === $base ) {
+		return array();
+	}
+	$endpoint = cinatra_server_base_url( $base ) . CINATRA_WIDGET_THEME_PATH;
+	$key      = 'cinatra_widget_theme_' . md5( $endpoint . '|' . CINATRA_WIDGET_THEME_FORMAT );
+	$cached   = get_transient( $key );
+	if ( is_array( $cached ) ) {
+		return $cached;
+	}
+
+	$values   = array();
+	$response = cinatra_server_get(
+		$endpoint,
+		array(
+			'timeout'             => 2,
+			'limit_response_size' => CINATRA_WIDGET_THEME_MAX_BYTES + 1,
+			'headers'             => array( 'Accept' => 'text/css' ),
+		)
+	);
+	if ( ! is_wp_error( $response ) && 200 === (int) wp_remote_retrieve_response_code( $response ) ) {
+		$values = cinatra_parse_widget_theme( (string) wp_remote_retrieve_body( $response ) );
+	}
+	set_transient( $key, $values, empty( $values ) ? CINATRA_WIDGET_THEME_MISS_TTL : CINATRA_WIDGET_THEME_TTL );
+	return $values;
+}
+
+/**
+ * The widget theme as one CSS rule on the elements this plugin prints, or ''.
+ *
+ * The rule sits on the host element of the widget and on the fallback chrome,
+ * not on `:root`, so no other part of the admin page takes the properties.
+ * Each name comes from cinatra_widget_theme_roles(); each value passes
+ * sanitize_hex_color() again here, whatever the cache holds.
+ *
+ * @return string The CSS text.
+ */
+function cinatra_widget_theme_css(): string {
+	$values       = cinatra_widget_theme();
+	$declarations = array();
+	foreach ( cinatra_widget_theme_roles() as $name ) {
+		$hex = isset( $values[ $name ] ) && is_string( $values[ $name ] ) ? sanitize_hex_color( $values[ $name ] ) : '';
+		if ( '' !== (string) $hex ) {
+			$declarations[] = $name . ':' . $hex;
+		}
+	}
+	if ( empty( $declarations ) ) {
+		return '';
+	}
+	return '#cinatra-root,#cw-fallback-btn,#cw-fallback-error{' . implode( ';', $declarations ) . '}';
+}
+
+// ---------------------------------------------------------------------------
 // Enqueue the LOCAL widget asset and pass a CREDENTIAL-FREE config.
 //
 // The widget JS is shipped inside this plugin (assets/cinatra-widget.js) — it is
@@ -2487,17 +2658,14 @@ function cinatra_enqueue_widget(): void {
 		array(),
 		CINATRA_PLUGIN_VERSION
 	);
-	// Per-request theme colors as CSS custom properties, attached to the
-	// registered handle (allowed by Plugin Check, unlike a bare <style> echo).
-	wp_add_inline_style(
-		'cinatra-fallback',
-		sprintf(
-			':root{--cinatra-accent-soft:%1$s;--cinatra-accent-soft-hover:%2$s;--cinatra-logo-color:%3$s;}',
-			sanitize_hex_color( CINATRA_THEME_ACCENT_SOFT ),
-			sanitize_hex_color( CINATRA_THEME_ACCENT_SOFT_HOV ),
-			sanitize_hex_color( CINATRA_THEME_LOGO_COLOR )
-		)
-	);
+	// The colours of the instance theme as CSS custom properties, attached to
+	// the registered handle (allowed by Plugin Check, unlike a bare <style>
+	// echo). Nothing is printed when the instance gives no theme: the style
+	// sheet and the widget then show system colours.
+	$theme_css = cinatra_widget_theme_css();
+	if ( '' !== $theme_css ) {
+		wp_add_inline_style( 'cinatra-fallback', $theme_css );
+	}
 	wp_enqueue_script(
 		'cinatra-fallback',
 		plugins_url( 'assets/cinatra-fallback.js', __FILE__ ),
@@ -2586,10 +2754,10 @@ add_action(
 
 		// Markup only — no inline <style>/<script>. Styling comes from the enqueued
 		// cinatra-fallback.css; behaviour from the enqueued cinatra-fallback.js.
-		// The SVG uses currentColor so the brand color is applied via CSS.
+		// The SVG uses currentColor; the style sheet sets the colour from the widget theme.
 		echo '<div id="cinatra-root"></div>';
 		?>
-	<button id="cw-fallback-btn" title="<?php echo esc_attr__( 'Cinatra AI Assistant', 'cinatra' ); ?>" aria-label="<?php echo esc_attr__( 'Cinatra AI Assistant', 'cinatra' ); ?>" style="color:<?php echo esc_attr( sanitize_hex_color( CINATRA_THEME_LOGO_COLOR ) ); ?>;">
+	<button id="cw-fallback-btn" title="<?php echo esc_attr__( 'Cinatra AI Assistant', 'cinatra' ); ?>" aria-label="<?php echo esc_attr__( 'Cinatra AI Assistant', 'cinatra' ); ?>">
 		<svg width="22" height="14" viewBox="0 0 512 320" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
 		<path d="M72 214 C 72 200 96 190 130 188 C 168 186 196 200 256 210 C 316 220 358 214 400 200 C 426 192 440 196 440 208 C 440 222 420 234 388 242 C 340 254 288 256 256 256 C 202 256 132 248 100 238 C 80 232 72 224 72 214 Z" fill="currentColor"/>
 		<path d="M146 188 C 150 130 176 86 212 72 C 226 66 240 64 252 64 C 262 64 270 70 268 80 L 264 100 C 272 88 288 82 300 82 C 332 82 356 118 362 188 Z" fill="currentColor"/>

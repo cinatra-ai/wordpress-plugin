@@ -502,6 +502,14 @@
   //            mounted <iframe>; the textarea/submit live INSIDE the iframe.
   //            Drag the top-left corner (.cw-resize) to resize width + panel height.
   // ---------------------------------------------------------------------------
+  //
+  // COLOURS: this script holds no colour literal. Each colour is a custom
+  // property of the widget theme (`--cinatra-widget-*`). The CMS server reads
+  // the theme of the instance and prints the properties on the host element;
+  // a custom property inherits into the shadow tree (`all: initial` does not
+  // reset it). When the properties are absent, the fallback is a CSS system
+  // colour, in matched pairs (Canvas with CanvasText, ButtonFace with
+  // ButtonText). The browser makes no request for the theme.
   var style = document.createElement('style');
   style.textContent = [
     ':host { all: initial; }',
@@ -510,13 +518,15 @@
     '.cw-circle {',
     '  position: fixed; bottom: 66px; right: 36px;',
     '  width: 32px; height: 32px; border-radius: 9999px;',
-    '  background: #e6ede7; border: 1.5px solid #c79545; cursor: pointer;',
+    '  background: var(--cinatra-widget-launcher, ButtonFace);',
+    '  color: var(--cinatra-widget-logo, ButtonText);',
+    '  border: 1.5px solid var(--cinatra-widget-launcher-border, ButtonBorder); cursor: pointer;',
     '  display: flex; align-items: center; justify-content: center;',
     '  box-shadow: 0 4px 16px rgba(0,0,0,0.18);',
     '  transition: background 0.15s; z-index: 10000000;',
     '  touch-action: none;',
     '}',
-    '.cw-circle:hover { background: #d8e7db; }',
+    '.cw-circle:hover { background: var(--cinatra-widget-hover, ButtonFace); }',
 
     /* Expanded widget: position:fixed container. */
     '.cw-widget {',
@@ -536,8 +546,8 @@
     '.cw-panel {',
     '  position: absolute; top: 0; left: 0; right: 0; bottom: 0;',
     '  box-sizing: border-box;',
-    '  background: #f7f7f3; color: #15213a;',
-    '  border: 1px solid #15213a14; border-radius: 16px;',
+    '  background: var(--cinatra-widget-surface, Canvas); color: var(--cinatra-widget-foreground, CanvasText);',
+    '  border: 1px solid var(--cinatra-widget-border, ButtonBorder); border-radius: 16px;',
     '  box-shadow: 0 16px 48px rgba(0,0,0,0.2);',
     '  display: flex; flex-direction: column; overflow: hidden;',
     '  z-index: 1;',
@@ -545,24 +555,24 @@
 
     /* Panel header */
     '.cw-panel-header {',
-    '  padding: 12px 16px; border-bottom: 1px solid #15213a14;',
+    '  padding: 12px 16px; border-bottom: 1px solid var(--cinatra-widget-border, ButtonBorder);',
     '  display: flex; align-items: center; justify-content: space-between;',
-    '  background: #eceeea; flex-shrink: 0;',
+    '  background: var(--cinatra-widget-header, Canvas); flex-shrink: 0;',
     '}',
-    '.cw-header-left { display: flex; align-items: center; gap: 8px; }',
-    '.cw-wordmark { font: italic 800 14px Archivo, system-ui, sans-serif; color: #c79545; letter-spacing: -0.022em; }',
+    '.cw-header-left { display: flex; align-items: center; gap: 8px; color: var(--cinatra-widget-logo, CanvasText); }',
+    '.cw-wordmark { font: italic 800 14px Archivo, system-ui, sans-serif; color: var(--cinatra-widget-foreground, CanvasText); letter-spacing: -0.022em; }',
     '.cw-close {',
     '  background: none; border: none; cursor: pointer;',
-    '  font-size: 20px; line-height: 1; color: #5a6477;',
+    '  font-size: 20px; line-height: 1; color: var(--cinatra-widget-muted-foreground, CanvasText);',
     '  padding: 2px 6px; border-radius: 6px;',
     '  display: flex; align-items: center; justify-content: center;',
     '}',
-    '.cw-close:hover { background: #f7f7f3; color: #15213a; }',
+    '.cw-close:hover { background: var(--cinatra-widget-hover, ButtonFace); color: var(--cinatra-widget-hover-foreground, ButtonText); }',
 
     /* Conversation body: the sandboxed embed iframe fills the panel body. */
     '.cw-frame-host { flex: 1; min-height: 0; display: flex; }',
     '.cw-frame {',
-    '  flex: 1; width: 100%; height: 100%; border: none; background: #f7f7f3;',
+    '  flex: 1; width: 100%; height: 100%; border: none; background: var(--cinatra-widget-frame, Canvas);',
     '  display: block;',
     '}',
 
@@ -605,7 +615,9 @@
   var LOGO_VIEWBOX = '0 0 512 320';
   var LOGO_BRIM = 'M72 214 C 72 200 96 190 130 188 C 168 186 196 200 256 210 C 316 220 358 214 400 200 C 426 192 440 196 440 208 C 440 222 420 234 388 242 C 340 254 288 256 256 256 C 202 256 132 248 100 238 C 80 232 72 224 72 214 Z';
   var LOGO_CROWN = 'M146 188 C 150 130 176 86 212 72 C 226 66 240 64 252 64 C 262 64 270 70 268 80 L 264 100 C 272 88 288 82 300 82 C 332 82 356 118 362 188 Z';
-  var LOGO_COLOR = '#c79545';
+  // The logo takes the colour of its box (`color` on .cw-circle and on
+  // .cw-header-left), which comes from the widget theme.
+  var LOGO_COLOR = 'currentColor';
   function mkEl(tag, attrs) {
     var el = document.createElementNS(SVG_NS, tag);
     for (var k in attrs) el.setAttribute(k, String(attrs[k]));

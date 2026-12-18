@@ -412,6 +412,26 @@ assert(
     ? "the WordPress webfont injection is gone entirely"
     : "a fonts.googleapis.com request is composed outside an `if (CMS === 'wordpress')` branch — the Drupal copy must make no third-party browser request",
 );
+// The chrome follows the theme of the instance. The widget holds no colour of
+// its own: each colour is a `--cinatra-widget-*` custom property that the CMS
+// server prints on the host element, with a CSS system colour as the fallback.
+// A literal that comes back would pin one palette again, on both hosts. The one
+// colour function that stays is the black alpha of the two drop shadows.
+const HEX_COLOUR_RE = /#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![0-9a-zA-Z_-])/g;
+const COLOUR_FUNCTION_RE = /\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\s*\([^)]*\)/g;
+const SHADOW_BLACK_RE = /^rgba\(0,0,0,0\.\d+\)$/;
+const hexColours = code.match(HEX_COLOUR_RE) || [];
+const colourFunctions = (code.match(COLOUR_FUNCTION_RE) || []).filter((hit) => !SHADOW_BLACK_RE.test(hit));
+assert(
+  "0d — the chrome holds no colour literal: each colour is a custom property of the widget theme",
+  hexColours.length === 0 &&
+    colourFunctions.length === 0 &&
+    (code.match(/var\(--cinatra-widget-[a-z-]+, [A-Za-z]+\)/g) || []).length >= 12 &&
+    /var\s+LOGO_COLOR\s*=\s*'currentColor'/.test(code),
+  hexColours.length + colourFunctions.length > 0
+    ? `colour literal(s) in the widget: ${[...hexColours, ...colourFunctions].slice(0, 4).join(", ")}`
+    : "the chrome no longer reads the `--cinatra-widget-*` properties with a system colour fallback, or the logo no longer takes `currentColor`",
+);
 
 // ---------------------------------------------------------------------------
 // INVARIANT 1 (UNCHANGED) — no long-lived apiKey token appears anywhere in

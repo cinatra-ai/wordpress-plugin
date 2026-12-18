@@ -31,6 +31,12 @@ reference. The same six chapters are available in this repository's
 - Keeps the site's integration credential on the server. It is used only for
   server-to-server calls (Connect, the site-inventory handshake, signed publish
   notifications) and never reaches the browser.
+- Holds no colour of its own. The launcher and the panel header take the
+  colours of the theme that the Cinatra instance runs. The WordPress server
+  reads them from the instance (`/embed/widget-theme.css`, a public file, read
+  without a credential and with a strict parser) and prints them as CSS custom
+  properties. The browser makes no request for them. When the read fails, the
+  chrome shows system colours.
 - Holds no user credential at all. Sign-in happens inside the Cinatra assistant
   window, on the Cinatra origin; the WordPress page neither starts it nor
   receives anything from it. The page sends the assistant window one message
