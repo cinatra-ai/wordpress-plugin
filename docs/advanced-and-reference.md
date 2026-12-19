@@ -146,7 +146,7 @@ sends it again; the first attempt may have been stored, so the answer is
 
 ## Compatibility
 
-- **WordPress:** 5.9 or later (tested up to 7.1).
+- **WordPress:** 5.9 or later (tested up to 7.2).
 - **PHP:** 7.4 or later.
 - **Cinatra instance:** an instance that serves the version-2 embed protocol and
   a mutually-supported assistant contract version.
