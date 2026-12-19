@@ -258,6 +258,156 @@ check('CinatraConfig carries the PUBLIC connect-site handle for the site.siteId 
     ($cfg['siteId'] ?? null) === 'site_123');
 
 // ---------------------------------------------------------------------------
+// THE WIDGET THEME: the chrome takes its colours from the instance.
+//
+// The server reads one small style sheet from the instance, holds it to a
+// strict grammar, and prints only names it writes itself with `#rrggbb` values.
+// The browser makes no request for it, and no credential leaves with the read.
+// ---------------------------------------------------------------------------
+echo "\nTest: the widget theme parser takes the exact format and nothing else\n";
+$theme_roles = cinatra_widget_theme_roles();
+$theme_decls = [];
+foreach ($theme_roles as $i => $role) {
+    $theme_decls[] = $role . ':#' . str_pad(dechex(0x101010 + $i), 6, '0', STR_PAD_LEFT);
+}
+$theme_head = "/* cinatra-widget-theme format=1 pack=neutral mode=light */\n";
+$theme_good = $theme_head . ':root{' . implode(';', $theme_decls) . "}\n";
+$parsed = cinatra_parse_widget_theme($theme_good);
+check('a good body gives each of the eleven roles', count($parsed) === 11 && array_keys($parsed) === $theme_roles);
+check('each value is the #rrggbb of the body', $parsed['--cinatra-widget-surface'] === '#101010');
+$with_new = $theme_head . ':root{' . implode(';', $theme_decls) . ";--cinatra-widget-future-role:#abcdef}\n";
+check('a body without one of the eleven roles is refused: the theme applies whole or not at all',
+    cinatra_parse_widget_theme($theme_head . ':root{' . implode(';', array_slice($theme_decls, 1)) . "}\n") === []
+    && cinatra_parse_widget_theme($theme_head . ":root{--cinatra-widget-surface:#111111}\n") === []);
+check('CRLF line ends, a second final line end, a semicolon before the brace and 33 declarations are refused',
+    cinatra_parse_widget_theme(str_replace("\n", "\r\n", $theme_good)) === []
+    && cinatra_parse_widget_theme($theme_good . "\n") === []
+    && cinatra_parse_widget_theme($theme_head . ':root{' . implode(';', $theme_decls) . ";}\n") === []
+    && cinatra_parse_widget_theme($theme_head . ':root{' . implode(';', array_merge($theme_decls,
+        array_map(static function ($i) { return '--cinatra-widget-extra-' . chr(97 + $i) . ':#000000'; }, range(0, 21)))) . "}\n") === []);
+check('a role this plugin does not know is left out, the rest stays',
+    count(cinatra_parse_widget_theme($with_new)) === 11
+    && !array_key_exists('--cinatra-widget-future-role', cinatra_parse_widget_theme($with_new)));
+check('another format version is refused',
+    cinatra_parse_widget_theme(str_replace('format=1', 'format=2', $theme_good)) === []);
+check('a name twice is refused',
+    cinatra_parse_widget_theme($theme_head . ":root{--cinatra-widget-surface:#111111;--cinatra-widget-surface:#222222}\n") === []);
+check('a value that is not #rrggbb is refused (a word, a function, upper case, 3 digits)',
+    cinatra_parse_widget_theme(str_replace('#101010', 'red', $theme_good)) === []
+    && cinatra_parse_widget_theme(str_replace('#101010', 'rgb(0,0,0)', $theme_good)) === []
+    && cinatra_parse_widget_theme(str_replace('#101010', '#FFFFFF', $theme_good)) === []
+    && cinatra_parse_widget_theme(str_replace('#101010', '#fff', $theme_good)) === []);
+check('a body that closes the rule and opens markup is refused',
+    cinatra_parse_widget_theme(str_replace("}\n", "}</style><script>alert(1)</script>\n", $theme_good)) === []);
+check('a second rule, a property of another prefix, and text after the rule are refused',
+    cinatra_parse_widget_theme($theme_good . "body{display:none}\n") === []
+    && cinatra_parse_widget_theme($theme_head . ":root{--other:#ffffff}\n") === []
+    && cinatra_parse_widget_theme($theme_good . "x") === []);
+check('an empty body, an HTML page and a body over the size bound are refused',
+    cinatra_parse_widget_theme('') === []
+    && cinatra_parse_widget_theme('<!doctype html><html></html>') === []
+    && cinatra_parse_widget_theme($theme_good . str_repeat(' ', CINATRA_WIDGET_THEME_MAX_BYTES)) === []);
+
+echo "Test: the server reads the theme with a GET that carries no credential and follows no redirect\n";
+reset_fixture();
+$GLOBALS['cinatra_test']['remote_post'] = ['response' => ['code' => 200], 'body' => $theme_good];
+$theme = cinatra_widget_theme();
+$theme_calls = $GLOBALS['cinatra_test']['remote_post_calls'];
+check('the read gives the parsed map', $theme === $parsed);
+check('one request, to the theme path of the configured instance',
+    count($theme_calls) === 1 && $theme_calls[0]['url'] === 'https://app.cinatra.ai/embed/widget-theme.css');
+check('the request is a GET', ($theme_calls[0]['args']['method'] ?? '') === 'GET');
+check('the request follows no redirect', ($theme_calls[0]['args']['redirection'] ?? null) === 0);
+check('the request bounds the response size and the wait',
+    ($theme_calls[0]['args']['limit_response_size'] ?? 0) === CINATRA_WIDGET_THEME_MAX_BYTES + 1
+    && ($theme_calls[0]['args']['timeout'] ?? 99) <= 3);
+check('the request carries no body, no Authorization header and nothing of the long-lived key',
+    !array_key_exists('body', $theme_calls[0]['args'])
+    && !array_key_exists('Authorization', $theme_calls[0]['args']['headers'] ?? [])
+    && strpos(json_encode($theme_calls[0]), 'LONG-LIVED-SECRET-KEY') === false);
+check('nothing in the request is credential-shaped', contains_credential_shaped_value($theme_calls[0]['args']) === false);
+cinatra_widget_theme();
+check('a second read comes from the cache: no second request',
+    count($GLOBALS['cinatra_test']['remote_post_calls']) === 1);
+check('the cache holds the parsed map, never the text of the response',
+    in_array($parsed, $GLOBALS['cinatra_test']['transients'], true)
+    && strpos(json_encode($GLOBALS['cinatra_test']['transients']), 'cinatra-widget-theme format') === false);
+
+echo "Test: the enqueue prints the theme on the elements of the plugin only\n";
+cinatra_enqueue_widget();
+$theme_inline = $GLOBALS['cinatra_test']['inline_styles']['cinatra-fallback'] ?? [];
+check('one inline rule on the widget host and the fallback chrome, not on :root',
+    count($theme_inline) === 1
+    && strpos($theme_inline[0], '#cinatra-root,#cw-fallback-btn,#cw-fallback-error{--cinatra-widget-surface:#101010;') === 0
+    && strpos($theme_inline[0], ':root') === false);
+check('the rule holds exactly the eleven roles',
+    preg_match('/^#cinatra-root,#cw-fallback-btn,#cw-fallback-error\{(?:--cinatra-widget-[a-z-]+:#[0-9a-f]{6};?){11}\}$/', $theme_inline[0]) === 1);
+check('the enqueue made no second request', count($GLOBALS['cinatra_test']['remote_post_calls']) === 1);
+
+echo "Test: a failed read prints nothing and is not repeated on the next page\n";
+foreach ([
+    'a server error'      => ['response' => ['code' => 500], 'body' => $theme_good],
+    'a redirect'          => ['response' => ['code' => 302], 'body' => ''],
+    'a transport error'   => new WP_Error('http_request_failed', 'timeout'),
+    'a body that is HTML' => ['response' => ['code' => 200], 'body' => '<html>sign in</html>'],
+] as $theme_case => $theme_response) {
+    reset_fixture();
+    $GLOBALS['cinatra_test']['remote_post'] = $theme_response;
+    $theme_empty = cinatra_widget_theme();
+    cinatra_widget_theme();
+    cinatra_enqueue_widget();
+    check("$theme_case: no theme, one request only, no inline rule",
+        $theme_empty === []
+        && count($GLOBALS['cinatra_test']['remote_post_calls']) === 1
+        && empty($GLOBALS['cinatra_test']['inline_styles']['cinatra-fallback']));
+}
+
+echo "Test: a value in the cache that is not a colour never reaches the page\n";
+reset_fixture();
+$GLOBALS['cinatra_test']['remote_post'] = ['response' => ['code' => 200], 'body' => $theme_good];
+cinatra_widget_theme();
+$theme_cache_key = '';
+foreach ($GLOBALS['cinatra_test']['transients'] as $theme_key => $theme_value) {
+    if (strpos($theme_key, 'cinatra_widget_theme_') === 0) {
+        $theme_cache_key = $theme_key;
+    }
+}
+check('the theme has one cache entry', $theme_cache_key !== '');
+foreach ([
+    'markup'           => 'red;}</style><script>alert(1)</script>',
+    'three digits'     => '#fff',
+    'upper case'       => '#FFFFFF',
+    'a final line end' => "#ffffff\n",
+    'not a string'     => ['#ffffff'],
+] as $theme_case => $theme_bad) {
+    $GLOBALS['cinatra_test']['transients'][$theme_cache_key] = array_merge($parsed, ['--cinatra-widget-surface' => $theme_bad]);
+    check("$theme_case in one role: nothing is printed", cinatra_widget_theme_css() === '');
+}
+$theme_partial = $parsed;
+unset($theme_partial['--cinatra-widget-logo']);
+$GLOBALS['cinatra_test']['transients'][$theme_cache_key] = $theme_partial;
+check('a cached map without one role: nothing is printed', cinatra_widget_theme_css() === '');
+$GLOBALS['cinatra_test']['transients'][$theme_cache_key] = array_merge($parsed, ['--not-a-role' => '#654321']);
+check('a name outside the list is never printed',
+    strpos(cinatra_widget_theme_css(), '--not-a-role') === false && strpos(cinatra_widget_theme_css(), '#cinatra-root,') === 0);
+
+echo "Test: without an instance URL there is no read\n";
+reset_fixture();
+$GLOBALS['cinatra_test']['options']['cinatra_url'] = '';
+check('no URL: no theme and no request',
+    cinatra_widget_theme() === [] && count($GLOBALS['cinatra_test']['remote_post_calls']) === 0);
+
+echo "Test: the plugin holds no colour literal for the chrome\n";
+$theme_css_file = (string) file_get_contents(__DIR__ . '/../assets/cinatra-fallback.css');
+$theme_css_code = preg_replace('#/\*.*?\*/#s', '', $theme_css_file);
+check('the fallback style sheet has no hex colour',
+    preg_match('/#[0-9a-fA-F]{3,8}\b/', (string) $theme_css_code) === 0);
+check('the fallback style sheet reads the widget theme with a system colour fallback',
+    preg_match_all('/var\(--cinatra-widget-[a-z-]+, [A-Za-z]+\)/', (string) $theme_css_code) >= 8);
+check('the plugin file defines no theme colour constant',
+    strpos((string) file_get_contents(__DIR__ . '/../cinatra.php'), 'CINATRA_THEME_') === false);
+
+// ---------------------------------------------------------------------------
 // THE SERVER-SIDE HALF OF THE GUARANTEE (codex round 0, finding 3).
 //
 // The widget refuses to put a credential-shaped value on the bridge — but that

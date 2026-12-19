@@ -1,7 +1,9 @@
 /*
  * Cinatra — fallback button + unavailable-notice chrome.
- * Theme colors are injected as CSS custom properties via wp_add_inline_style
- * (see cinatra.php) so no per-request inline <style> block is emitted.
+ * This file holds no colour literal. Each colour is a custom property of the
+ * widget theme (`--cinatra-widget-*`), which cinatra.php reads from the Cinatra
+ * instance and attaches with wp_add_inline_style. When the properties are
+ * absent, the fallback is a CSS system colour, in matched pairs.
  *
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -12,8 +14,9 @@
 	width: 32px;
 	height: 32px;
 	border-radius: 9999px;
-	background: var(--cinatra-accent-soft, #e6ede7);
-	border: 1.5px solid var(--cinatra-logo-color, #7a2e3a);
+	background-color: var(--cinatra-widget-launcher, ButtonFace);
+	color: var(--cinatra-widget-logo, ButtonText);
+	border: 1.5px solid var(--cinatra-widget-launcher-border, ButtonBorder);
 	cursor: pointer;
 	display: flex;
 	align-items: center;
@@ -25,7 +28,7 @@
 }
 
 #cw-fallback-btn:hover {
-	background: var(--cinatra-accent-soft-hover, #d8e7db);
+	background-color: var(--cinatra-widget-hover, ButtonFace);
 }
 
 #cw-fallback-error {
@@ -33,9 +36,9 @@
 	bottom: 110px;
 	right: 24px;
 	width: 280px;
-	background: #fff;
-	color: #18181b;
-	border: 1px solid #e4e4e7;
+	background-color: var(--cinatra-widget-surface, Canvas);
+	color: var(--cinatra-widget-foreground, CanvasText);
+	border: 1px solid var(--cinatra-widget-border, ButtonBorder);
 	border-radius: 16px;
 	box-shadow: 0 16px 48px rgba(0, 0, 0, .2);
 	padding: 16px;
@@ -62,17 +65,17 @@
 	cursor: pointer;
 	font-size: 18px;
 	line-height: 1;
-	color: #71717a;
+	color: var(--cinatra-widget-muted-foreground, CanvasText);
 	padding: 0 0 0 8px;
 	flex-shrink: 0;
 }
 
 #cw-fallback-error .cw-fe-close:hover {
-	color: #18181b;
+	color: var(--cinatra-widget-foreground, CanvasText);
 }
 
 #cw-fallback-error .cw-fe-msg {
 	margin: 0;
-	color: #52525b;
+	color: var(--cinatra-widget-muted-foreground, CanvasText);
 	font-size: 13px;
 }
