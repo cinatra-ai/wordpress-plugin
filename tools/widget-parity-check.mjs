@@ -448,7 +448,8 @@ for (const ruleBody of chromeCss.match(/\{[^}]*\}/g) || []) {
       if (!SHADOW_VALUE_RE.test(value)) badColourDecls.push(decl.trim());
     } else if (COLOUR_PROPS.has(prop)) {
       const rest = value.replace(THEME_REF_RE, () => { themeRefs++; return ""; });
-      if (prop === "background" ? rest.trim() !== "none" : !/^(?:\s|none|solid|0|[\d.]+px)*$/.test(rest)) {
+      const restTokens = rest.trim().split(/\s+/).filter(Boolean);
+      if (prop === "background" ? rest.trim() !== "none" : !restTokens.every((t) => /^(?:none|solid|0|\d+(?:\.\d+)?px)$/.test(t))) {
         badColourDecls.push(decl.trim());
       }
     } else if (ANY_COLOUR_VALUE_RE.test(value)) {
