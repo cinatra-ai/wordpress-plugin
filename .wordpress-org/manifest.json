@@ -3,25 +3,25 @@
     "name": "Cinatra WordPress.org directory asset manifest",
     "description": "Provenance for the WordPress.org plugin-directory assets in .wordpress-org/. Derived from the Cinatra design system (masters + tokens + brand spec); regenerate with tools/generate-wordpress-org-assets.mjs — never hand-edit.",
     "designSource": "Cinatra design system",
-    "note": "icon + banner derive from the design system masters. The directory icon follows the brand favicon treatment — the mustard fedora on a clean white/paper ground with a hairline border (design assets/logo/variants.json: 'Mustard on paper or surface ... Never mustard on a coloured chip or on the navy ground'). screenshot-1.png, screenshot-2.png and screenshot-3.png are real captures of the plugin running in a live wp-admin (assistant in action, account sign-in, and the connect/settings page), not generated assets; their captions live in readme.txt under == Screenshots ==."
+    "note": "icon + banner derive from the design system masters. The logo is ink only: the decided mark (icon) and the mark with the wordmark (banner) in the ink of the masters, on a neutral white ground; no brand colour. screenshot-1.png, screenshot-2.png and screenshot-3.png are real captures of the plugin running in a live wp-admin (assistant in action, account sign-in, and the connect/settings page), not generated assets; their captions live in readme.txt under == Screenshots ==."
   },
   "entries": [
     {
       "path": ".wordpress-org/icon-128x128.png",
-      "source": "design assets/logo/cinatra-mark.svg",
-      "colorway": "favicon (mustard fedora on white/paper, hairline border)",
+      "source": "design assets/logo/next/mark.compact.svg",
+      "colorway": "ink mark on white, neutral hairline border",
       "dimensions": "128x128",
-      "tokensVersion": "0.1.0",
-      "sha256": "79ffd90938d9c8497cb30a82935f4368f554ee4683418ef308a501d0426f8f9a",
+      "tokensVersion": "0.2.0",
+      "sha256": "138c3878620be38443dc9a341002349bc1c78afb44b009ff19665f99a622150f",
       "generatedBy": "node tools/generate-wordpress-org-assets.mjs"
     },
     {
       "path": ".wordpress-org/icon-256x256.png",
-      "source": "design assets/logo/cinatra-mark.svg",
-      "colorway": "favicon (mustard fedora on white/paper, hairline border)",
+      "source": "design assets/logo/next/mark.compact.svg",
+      "colorway": "ink mark on white, neutral hairline border",
       "dimensions": "256x256",
-      "tokensVersion": "0.1.0",
-      "sha256": "8c7c4906fcb52115a851230db2f58d67e268b2f30ffa74eaf9cb3d1c87025208",
+      "tokensVersion": "0.2.0",
+      "sha256": "8c6eda7fd73ea2d6ee13b127c7e49b317863fd72158d7295f7c9d186f5bb2e8e",
       "generatedBy": "node tools/generate-wordpress-org-assets.mjs"
     },
     {
