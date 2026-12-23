@@ -37,3 +37,10 @@ assets/cinatra-settings.js
 assets/cinatra-fallback.js
 assets/cinatra-fallback.css
   First-party Cinatra code, GPL-2.0-or-later.
+
+assets/fonts/geist/Geist-Variable.woff2
+  The Geist typeface, Copyright (c) 2023 Vercel, in collaboration with
+  basement.studio. Licensed under the SIL Open Font License, Version 1.1; the
+  full licence text ships beside the font in assets/fonts/geist/LICENSE.txt.
+  The font is a separate work that the plugin loads from its own URL; it is
+  not combined with the plugin code.

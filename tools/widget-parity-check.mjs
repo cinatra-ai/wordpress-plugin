@@ -398,19 +398,37 @@ assert(
   /var\s+CMS\s*=/.test(code) && /EMBED_ASSISTANT\s*=\s*CMS\b/.test(code),
   "no `var CMS = …` discriminator with `EMBED_ASSISTANT = CMS` — a hardcoded assistant handle would name the wrong agent on the other host",
 );
-// The Drupal.org "fully local" rule: a module may make no undisclosed third-party
-// browser request. WordPress.org has no such rule and the WordPress copy has
-// always injected the webfont. One file serves both ONLY while the remote font is
-// inside the WordPress branch — an unguarded copy would breach the directory rule
-// on Drupal the moment it shipped.
-const fontHits = (code.match(/fonts\.googleapis\.com/g) || []).length;
+// No font comes from a third party, on either host. A request to a font CDN
+// sends the IP address of every visitor there, and Drupal.org requires a module
+// to be FULLY LOCAL. The widget makes no font request of its own: the CMS ships
+// the Geist variable font inside the plugin or module and declares its
+// @font-face in the fallback style sheet (document scope, served from the
+// plugin's or module's own asset URL). This gate reads that sheet too and checks
+// that the font file it names is on disk, so a missing file cannot ship.
+const FALLBACK_CSS_REL = cms === "WordPress" ? "assets/cinatra-fallback.css" : "css/cinatra-fallback.css";
+const fallbackCssPath = path.join(REPO_ROOT, FALLBACK_CSS_REL);
+const fallbackCss = fs.existsSync(fallbackCssPath)
+  ? fs.readFileSync(fallbackCssPath, "utf8").replace(/\/\*[\s\S]*?\*\//g, "")
+  : "";
+const fontFace = (fallbackCss.match(/@font-face\s*\{[^}]*\}/) || [])[0] || "";
+const fontSrc = (fontFace.match(/url\("([^"]+\.woff2)"\)/) || [])[1] || "";
+const fontFileOk =
+  fontSrc !== "" &&
+  !/^[a-z]+:|^\/\//i.test(fontSrc) &&
+  fs.existsSync(path.join(path.dirname(fallbackCssPath), fontSrc));
 assert(
-  "0c — the remote webfont is fetched ONLY inside the WordPress branch (Drupal.org fully-local rule)",
-  fontHits === 1 &&
-    /if\s*\(\s*CMS\s*===\s*['"]wordpress['"]\s*\)\s*\{[\s\S]{0,400}?fonts\.googleapis\.com/.test(code),
-  fontHits === 0
-    ? "the WordPress webfont injection is gone entirely"
-    : "a fonts.googleapis.com request is composed outside an `if (CMS === 'wordpress')` branch — the Drupal copy must make no third-party browser request",
+  "0c: no font is loaded from a third party; Geist ships locally (@font-face in document scope)",
+  !/fonts\.(?:googleapis|gstatic)\.com/.test(code) &&
+    !/@font-face|FontFace\s*\(/.test(code) &&
+    !/https?:\/\//i.test(fallbackCss) &&
+    /font-family:\s*"?Geist"?;/.test(fontFace) &&
+    fontFileOk &&
+    /font-family: Geist, system-ui, sans-serif;/.test(src),
+  /fonts\.(?:googleapis|gstatic)\.com/.test(code)
+    ? "the widget composes a request to a third-party font host; no font may come from a third party"
+    : !fontFileOk
+      ? `the fallback style sheet (${FALLBACK_CSS_REL}) declares no local Geist @font-face, or the woff2 it names is not on disk`
+      : "the widget declares a font itself, the fallback style sheet names a remote URL, or the chrome does not name `Geist, system-ui, sans-serif`",
 );
 // The chrome follows the theme of the instance. The widget holds no colour of
 // its own: each colour is a `--cinatra-widget-*` custom property that the CMS
@@ -435,7 +453,14 @@ const COLOUR_PROPS = new Set([
 const ANY_COLOUR_VALUE_RE = /#[0-9a-f]{3,8}(?![0-9a-z_-])|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\s*\(/i;
 const SHADOW_VALUE_RE = /^(?:-?[\d.]+(?:px)?\s+){2,4}rgba\(0,0,0,0\.\d+\)$/;
 const styleArray = (code.match(/style\.textContent\s*=\s*\[([\s\S]*?)\]\.join\(/) || [])[1] || "";
-const chromeCss = (styleArray.match(/'(?:[^'\\]|\\.)*'/g) || []).map((quoted) => quoted.slice(1, -1)).join("\n");
+const chromeCssAll = (styleArray.match(/'(?:[^'\\]|\\.)*'/g) || []).map((quoted) => quoted.slice(1, -1)).join("\n");
+// The dark host page (cinatra#3967): ONE rule, `@media (prefers-color-scheme:
+// dark)` on the two top-level boxes, may hold literals, and only as
+// `--cinatra-widget-<role>: #rrggbb` for exactly the roles the sheet reads. It
+// is checked by 0e and taken out of the scan below.
+const DARK_BLOCK_RE = /@media \(prefers-color-scheme: dark\) \{\n\s*\.cw-circle, \.cw-widget \{\n([^{}]*)\n\s*\}\n\}/;
+const darkBlockMatch = chromeCssAll.match(DARK_BLOCK_RE);
+const chromeCss = darkBlockMatch ? chromeCssAll.replace(darkBlockMatch[0], "") : chromeCssAll;
 const badColourDecls = [];
 let themeRefs = 0;
 for (const ruleBody of chromeCss.match(/\{[^}]*\}/g) || []) {
@@ -474,6 +499,38 @@ assert(
     : scriptColourHit || styleColourWrite
       ? `script code outside the chrome style sheet sets a colour: ${scriptColourHit || styleColourWrite}`
       : "the chrome no longer reads the `--cinatra-widget-*` properties with a system colour fallback, or the logo no longer takes `currentColor`",
+);
+
+// On a dark host page the chrome takes the dark values of the default theme.
+// The instance serves its theme in light mode only, so the widget carries the
+// dark values of the default pack in one media rule. Each declaration must be a
+// role the light sheet reads, with a lower-case `#rrggbb`; every role is set,
+// so a dark page never mixes a dark ground with a light ink. No other media
+// rule or literal may appear (0d still scans the rest), and the script sets no
+// colour, so CSS alone switches the mode.
+const lightRoles = new Set((chromeCss.match(/var\((--cinatra-widget-[a-z-]+),/g) || []).map((m) => m.slice(4, -1)));
+const darkDecls = darkBlockMatch
+  ? darkBlockMatch[1].split(";").map((d) => d.trim()).filter(Boolean)
+  : [];
+const darkNames = new Set();
+const badDarkDecls = darkDecls.filter((d) => {
+  const m = d.match(/^(--cinatra-widget-[a-z-]+): (#[0-9a-f]{6})$/);
+  if (!m || !lightRoles.has(m[1]) || darkNames.has(m[1])) return true;
+  darkNames.add(m[1]);
+  return false;
+});
+assert(
+  "0e: on a dark host page (prefers-color-scheme) the chrome takes the dark values of the default theme",
+  darkBlockMatch !== null &&
+    (chromeCssAll.match(/@media/g) || []).length === 1 &&
+    badDarkDecls.length === 0 &&
+    lightRoles.size >= 11 &&
+    darkNames.size === lightRoles.size,
+  darkBlockMatch === null
+    ? "no `@media (prefers-color-scheme: dark)` rule on `.cw-circle, .cw-widget` in the chrome style sheet"
+    : badDarkDecls.length > 0
+      ? `a dark declaration that is not a known role with a #rrggbb value: ${badDarkDecls.slice(0, 3).join(" | ")}`
+      : "the dark rule does not set every role the chrome reads, or a second media rule appeared",
 );
 
 // ---------------------------------------------------------------------------

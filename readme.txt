@@ -61,6 +61,8 @@ WordPress supports plugin-to-plugin dependencies via the `Requires Plugins:` hea
 == Changelog ==
 = Unreleased =
 * New: two abilities for the Cinatra assistant, for sites that run the WordPress Abilities API and the MCP Adapter. "cinatra/post-read" reads a post or page exactly as stored. "cinatra/post-update-if-unchanged" writes a reviewed change only if nobody saved the post since it was read, so an edit saved in between is never overwritten. Nothing changes on your site until the assistant calls them.
+* Privacy: the assistant widget no longer loads a font from Google Fonts, so no visitor IP address goes to Google. The plugin ships the Geist font (SIL Open Font License 1.1) and loads it from its own folder.
+* The assistant widget follows the colour scheme of the browser: when it prefers dark (`prefers-color-scheme: dark`), the launcher and the panel use the dark colours of the default theme.
 
 = 0.1.7 =
 * Removed the plugin's own built-in content-editing tools (create/read/update/delete posts, list posts and pages, upload media) and its dedicated MCP server. These were an early, plugin-specific way for the assistant to edit your content; the assistant now reaches your WordPress content exclusively through two companion plugins — the WordPress MCP Adapter (https://wordpress.org/plugins/mcp-adapter/) and Enable Abilities for MCP (https://wordpress.org/plugins/enable-abilities-for-mcp/) — with no loss of capability. If you already have those companion plugins installed and active, there is nothing to do.
