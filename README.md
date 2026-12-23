@@ -156,4 +156,7 @@ tag. See the repo's release workflow for the full steps.
 GPL-2.0-or-later. See [LICENSE](LICENSE). The bundled assistant widget
 (`assets/cinatra-widget.js`) is derived from the Cinatra project under
 Apache-2.0 (see the file's SPDX header and [NOTICE](NOTICE));
-the plugin as a whole remains GPL-2.0-or-later.
+the plugin as a whole remains GPL-2.0-or-later. The bundled Geist font
+(`assets/fonts/geist/`) is under the SIL Open Font License 1.1; its licence
+text ships beside it. The plugin loads it from its own URL and requests no
+font from a third party.

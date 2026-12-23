@@ -7,6 +7,20 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
+/*
+ * The font of the default theme, Geist (SIL Open Font License 1.1, see
+ * fonts/geist/LICENSE.txt). The file ships inside this package and loads from
+ * its own URL: no font comes from a third party. The rule is in document
+ * scope, so the shadow root of the widget uses it too.
+ */
+@font-face {
+	font-family: "Geist";
+	src: url("fonts/geist/Geist-Variable.woff2") format("woff2");
+	font-weight: 100 900;
+	font-style: normal;
+	font-display: swap;
+}
+
 #cw-fallback-btn {
 	position: fixed;
 	bottom: 66px;
@@ -43,7 +57,7 @@
 	box-shadow: 0 16px 48px rgba(0, 0, 0, .2);
 	padding: 16px;
 	z-index: 9999999;
-	font: 14px/1.5 -apple-system, sans-serif;
+	font: 14px/1.5 Geist, system-ui, sans-serif;
 	display: none;
 }
 
