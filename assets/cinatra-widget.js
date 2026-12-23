@@ -510,9 +510,23 @@
   // reset it). When the properties are absent, the fallback is a CSS system
   // colour, in matched pairs (Canvas with CanvasText, ButtonFace with
   // ButtonText). The browser makes no request for the theme.
+  //
+  // DARK HOST PAGE (cinatra#3967): the chrome follows the colour scheme that the
+  // browser reports to the host page (prefers-color-scheme). The instance serves
+  // its theme in light mode only, so when dark is preferred the rule at the end of this sheet sets the same properties on the
+  // two top-level boxes of the shadow tree to the dark values of the default
+  // theme (the stock shadcn neutral pack, `.dark`, composited to opaque the
+  // same way the instance composites its light values). A property declared on
+  // an element wins over the value it would inherit from the host element, so
+  // no `!important` is needed. Only CSS switches the mode; the script sets no
+  // colour and needs no matchMedia listener.
   var style = document.createElement('style');
   style.textContent = [
     ':host { all: initial; }',
+
+    /* Type: the font of the default theme. The CMS declares its @font-face in
+       document scope (see WEBFONT POLICY below); a shadow root uses it. */
+    '.cw-circle, .cw-widget { font-family: Geist, system-ui, sans-serif; }',
 
     /* Collapsed logo circle. */
     '.cw-circle {',
@@ -588,26 +602,30 @@
        affordance — and every message about it — belongs to the Cinatra frame,
        which owns the ceremony. This CMS page renders no auth UI, no auth error,
        and no credential input of any kind. */
+
+    /* Dark host page: the dark values of the default theme (see COLOURS). */
+    '@media (prefers-color-scheme: dark) {',
+    '  .cw-circle, .cw-widget {',
+    '    --cinatra-widget-surface: #171717; --cinatra-widget-foreground: #fafafa;',
+    '    --cinatra-widget-border: #2e2e2e; --cinatra-widget-header: #262626;',
+    '    --cinatra-widget-muted-foreground: #a1a1a1; --cinatra-widget-hover: #262626;',
+    '    --cinatra-widget-hover-foreground: #fafafa; --cinatra-widget-frame: #0a0a0a;',
+    '    --cinatra-widget-launcher: #171717; --cinatra-widget-launcher-border: #2e2e2e;',
+    '    --cinatra-widget-logo: #fafafa;',
+    '  }',
+    '}',
   ].join('\n');
   shadow.appendChild(style);
 
-  // WEBFONT POLICY — a CMS-directory rule, not a design choice, and the one place
-  // the two hosts disagree about a resource rather than an accessor. Drupal.org
-  // requires a module to be FULLY LOCAL: an undisclosed third-party browser
-  // request to fonts.googleapis.com would breach it, so the Drupal copy has always
-  // fallen back to the system-ui stack already declared in the CSS font-family
-  // (Archivo, system-ui, sans-serif). WordPress.org has no such rule and the
-  // WordPress copy has always injected the font into the document head (fonts must
-  // be in document scope to work inside a shadow root). Both remain true here.
-  if (CMS === 'wordpress') {
-    var FONT_URL = 'https://fonts.googleapis.com/css2?family=Archivo:ital,wght@0,400;0,500;0,600;1,800&display=swap';
-    if (!document.querySelector('link[href="' + FONT_URL + '"]')) {
-      var fontLink = document.createElement('link');
-      fontLink.rel = 'stylesheet';
-      fontLink.href = FONT_URL;
-      document.head.appendChild(fontLink);
-    }
-  }
+  // WEBFONT POLICY: the widget makes no font request of its own, on either host.
+  // No font comes from a third party: a request to a font CDN would send the IP
+  // address of every visitor there, and Drupal.org requires a module to be fully
+  // local. The CMS ships the Geist variable font (SIL Open Font License 1.1)
+  // inside the plugin or module and declares its @font-face in the fallback style
+  // sheet, which the CMS loads in document scope from its own asset URL with the
+  // widget (a font must be declared in document scope to work inside a shadow
+  // root). The chrome names `Geist, system-ui, sans-serif`; when the font file
+  // is absent, the system stack shows.
 
   // ---------------------------------------------------------------------------
   // SVG builders
