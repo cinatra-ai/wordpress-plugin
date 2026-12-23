@@ -11,7 +11,7 @@
       "source": "design assets/logo/next/mark.compact.svg",
       "colorway": "ink mark on white, neutral hairline border",
       "dimensions": "128x128",
-      "tokensVersion": "0.2.0",
+      "tokensVersion": "0.3.0",
       "sha256": "138c3878620be38443dc9a341002349bc1c78afb44b009ff19665f99a622150f",
       "generatedBy": "node tools/generate-wordpress-org-assets.mjs"
     },
@@ -20,26 +20,26 @@
       "source": "design assets/logo/next/mark.compact.svg",
       "colorway": "ink mark on white, neutral hairline border",
       "dimensions": "256x256",
-      "tokensVersion": "0.2.0",
+      "tokensVersion": "0.3.0",
       "sha256": "8c6eda7fd73ea2d6ee13b127c7e49b317863fd72158d7295f7c9d186f5bb2e8e",
       "generatedBy": "node tools/generate-wordpress-org-assets.mjs"
     },
     {
       "path": ".wordpress-org/banner-772x250.png",
-      "source": "design assets/logo/cinatra-lockup-horizontal.svg",
-      "colorway": "mustard on paper + slate tagline",
+      "source": "design assets/logo/next/mark.svg + wordmark.svg",
+      "colorway": "ink lockup on white + neutral grey tagline",
       "dimensions": "772x250",
-      "tokensVersion": "0.1.0",
-      "sha256": "3d3a2f0017c42a5c4db2631707d959be926864c4bce82ac690dbca8aea5af983",
+      "tokensVersion": "0.3.0",
+      "sha256": "c2d0a567d56bf1f100e51453010b91deae386e9df2a081553a6b0f3cd388aca1",
       "generatedBy": "node tools/generate-wordpress-org-assets.mjs"
     },
     {
       "path": ".wordpress-org/banner-1544x500.png",
-      "source": "design assets/logo/cinatra-lockup-horizontal.svg",
-      "colorway": "mustard on paper + slate tagline",
+      "source": "design assets/logo/next/mark.svg + wordmark.svg",
+      "colorway": "ink lockup on white + neutral grey tagline",
       "dimensions": "1544x500",
-      "tokensVersion": "0.1.0",
-      "sha256": "0973f3c1f62cc19b5baf14d1019e5d7ba60dfe4f09a4955a503ffbab2fd85680",
+      "tokensVersion": "0.3.0",
+      "sha256": "195100eff6922446c7ef437116d0d4a75492fbc82c689803532e41c15d4fb2cf",
       "generatedBy": "node tools/generate-wordpress-org-assets.mjs"
     }
   ]
