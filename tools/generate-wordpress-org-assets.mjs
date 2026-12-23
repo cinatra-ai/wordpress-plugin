@@ -2,30 +2,31 @@
 // Generates the WordPress.org plugin-directory assets under .wordpress-org/.
 //
 // DERIVED FROM the Cinatra design system (spec wins over artifacts):
-//   - brand constants  -> design tokens/brand.json (mustard/navy/cream)
-//   - logo geometry     -> design assets/logo/cinatra-mark.svg (fedora paths)
-//                          design assets/logo/cinatra-lockup-horizontal.svg
-//   - colourway rules   -> design assets/logo/variants.json + specs/brand.html §I
-//   - composer logic    -> mirrors design scripts/generate-assets.mjs
-//                          (appIconSvg / bannerSvg / conform brand-rule gate)
+//   - logo geometry -> design assets/logo/next/mark.svg + wordmark.svg (the
+//                      decided mark and wordmark), and the .compact.svg forms
+//                      (same geometry, relative path commands) for the icons
+//   - lockup rule   -> the gap from the mark to the wordmark is 0.328 of the
+//                      mark height (data-gap on the mark master); the wordmark
+//                      box is the ink box the plugin widget uses, at the height
+//                      ratio the widget header uses (10.37 / 14)
+//   - colour rule   -> ink only: the logo takes the fill of its master, on a
+//                      neutral white ground. No brand colour, no gold.
+//   - tagline       -> design tokens/brand.json voice.tagline
 //
 // The four WordPress.org directory dimensions have NO bespoke recipe in the
-// design system, so each asset is derived by applying the established brand
-// rules to the WordPress.org canvas:
-//   icon-128 / icon-256  -> favicon recipe: the mustard fedora on a clean
-//        white/paper ground with a hairline border (design variants.json
-//        applications.favicon + cinatra src/app/icon.svg). The brand rule is
-//        "Never mustard on a coloured chip or on the navy ground", so the
-//        directory icon is NOT the navy app-icon ground.
-//   banner-772 / banner-1544 -> light banner: paper ground + mustard
-//        horizontal lockup + tagline in slate ("mustard on paper", the Primary
-//        colourway; fits the WordPress.org light directory chrome).
+// design system, so each asset applies the rules above to the WordPress.org
+// canvas, at the sizes and safe areas of the earlier assets:
+//   icon-128 / icon-256  -> the mark, ink, centred on a white square with a
+//        neutral hairline border. The mark spans 79% of the canvas, so it
+//        stays clear of the circular mask WordPress applies.
+//   banner-772 / banner-1544 -> the horizontal lockup (mark + wordmark), ink,
+//        centred on white, with the tagline in neutral grey tracked capitals.
 //
 // Screenshots are NOT generated. wp.org screenshots must be real browser
 // captures of a live WordPress install; synthetic mock-ups misrepresent the
 // product, so none are shipped until a real capture exists (later release).
 //
-// Run from the wordpress-plugin repo root (no deps to install here — the script
+// Run from the wordpress-plugin repo root (no deps to install here; the script
 // resolves sharp + opentype.js from the design system checkout's node_modules):
 //   DESIGN_REPO=/path/to/your/cinatra-design-checkout node tools/generate-wordpress-org-assets.mjs
 // Defaults DESIGN_REPO to a sibling ../design checkout (run `npm install` there once).
@@ -44,7 +45,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 // installed here.
 const root = process.env.WP_PLUGIN_ROOT || join(here, "..");
 const DESIGN = process.env.DESIGN_REPO || join(root, "..", "design");
-if (!existsSync(join(DESIGN, "assets/logo/cinatra-lockup-horizontal.svg"))) {
+if (!existsSync(join(DESIGN, "assets/logo/next/mark.svg"))) {
   console.error(
     `Design system checkout not found at ${DESIGN}. Set DESIGN_REPO=/path/to/your/cinatra-design-checkout`
   );
@@ -71,43 +72,42 @@ async function fromDesign(pkg) {
 const sharp = await fromDesign("sharp");
 const opentype = await fromDesign("opentype.js");
 
-// ---- brand constants (tokens/brand.json color + variants.json colourways) ---
+// ---- ink-only colour rule ---------------------------------------------------
 const tokens = JSON.parse(readFileSync(join(DESIGN, "tokens/brand.json"), "utf8"));
 const TOKENS_VERSION = tokens.meta.version;
-const MUSTARD = tokens.color.mustard.value; // #c79545
-const NAVY = tokens.color.navy.value; // #15213a
-const CREAM = tokens.color.cream.value; // #f1f1ed
-const PAPER = CREAM; // paper ground == cream (per brand tokens)
-const MUTED = "#5a6477"; // slate caption colour (matches design generate-assets.mjs)
+const GROUND = "#ffffff"; // neutral white ground
+const MUTED = "#737373"; // neutral grey for the tagline (no hue)
+const HAIRLINE = "rgba(0,0,0,0.12)"; // neutral hairline around the icon
 
-// ---- fedora paths (canonical mark geometry, 72 64 368 192 ink box) ----------
-const markSvg = readFileSync(join(DESIGN, "assets/logo/cinatra-mark.svg"), "utf8");
-const FEDORA_PATHS = markSvg
-  .replace(/<!--[\s\S]*?-->\n/, "")
-  .replace(/<svg[^>]*>/, "")
-  .replace("</svg>", "")
-  .trim();
-
-// ---- lockup master ----------------------------------------------------------
-const lockSrc = readFileSync(
-  join(DESIGN, "assets/logo/cinatra-lockup-horizontal.svg"),
-  "utf8"
-);
-const lockVbMatch = lockSrc.match(/viewBox="([\d.\- ]+)"/);
-if (!lockVbMatch)
-  throw new Error(
-    `No viewBox in ${join(DESIGN, "assets/logo/cinatra-lockup-horizontal.svg")}`
-  );
-const lockVb = lockVbMatch[1].trim().split(/\s+/).map(Number);
-if (lockVb.length !== 4 || lockVb.some(Number.isNaN))
-  throw new Error(
-    `Malformed viewBox in ${join(DESIGN, "assets/logo/cinatra-lockup-horizontal.svg")}`
-  );
-const LOCK = { w: lockVb[2], h: lockVb[3] };
-const lockContent = lockSrc
-  .replace(/<!--[\s\S]*?-->\n/, "")
-  .replace(/<svg[^>]*>/, "")
-  .replace("</svg>", "");
+// ---- logo masters (the decided mark and wordmark) ---------------------------
+// Each master is one <svg> with one evenodd <path>; the fill on the <svg> root
+// is the ink. The geometry is read from the file, never copied in here.
+function readMaster(rel) {
+  const file = join(DESIGN, rel);
+  const src = readFileSync(file, "utf8");
+  const root = src.match(/<svg[^>]*>/);
+  const vb = root && root[0].match(/viewBox="([\d.\- ]+)"/);
+  const fill = root && root[0].match(/\sfill="(#[0-9a-fA-F]{3,6})"/);
+  const paths = [...src.matchAll(/<path[^>]*\sd="([^"]+)"/g)].map((m) => m[1]);
+  if (!vb || !fill || paths.length !== 1)
+    throw new Error(`${file}: expected one <svg> with viewBox and fill, and one <path>`);
+  const box = vb[1].trim().split(/\s+/).map(Number);
+  if (box.length !== 4 || box.some(Number.isNaN)) throw new Error(`${file}: malformed viewBox`);
+  const gap = root[0].match(/data-gap="([\d.]+)"/);
+  return { d: paths[0], box, fill: fill[1].toLowerCase(), gap: gap ? Number(gap[1]) : null };
+}
+const MARK = readMaster("assets/logo/next/mark.svg");
+const MARK_COMPACT = readMaster("assets/logo/next/mark.compact.svg");
+const WORDMARK = readMaster("assets/logo/next/wordmark.svg");
+const INK = MARK.fill;
+for (const m of [MARK_COMPACT, WORDMARK])
+  if (m.fill !== INK) throw new Error(`logo masters disagree on the ink: ${m.fill} vs ${INK}`);
+if (MARK.gap === null) throw new Error("mark master carries no data-gap");
+// The wordmark ink box and its height relative to the mark, as the plugin
+// widget header draws the lockup (assets/cinatra-widget.js: WORDMARK_VIEWBOX,
+// wordmark 49.6 x 10.37 next to a 14 px mark).
+const WORDMARK_BOX = [4, -69, 338, 70.66];
+const WORDMARK_HEIGHT_RATIO = 10.37 / 14;
 
 // ---- fonts (caption / tagline -> outlined JetBrains Mono bold) --------------
 const toAB = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
@@ -121,22 +121,19 @@ function outlined(font, text, size, { letterSpacing = 0 } = {}) {
 }
 const r2 = (n) => Math.round(n * 100) / 100;
 
-// ---- brand-rule conformance gate (mirrors design scripts/generate-assets.mjs)
-// 1. Mustard is reserved for the mark/wordmark — never caption/tagline text.
-// 2. No mustard on the navy ground (design variants.json: "Never mustard on a
-//    coloured chip or on the navy ground"). No WordPress.org asset uses a navy
-//    ground — the directory icon is the favicon treatment on white/paper.
+// ---- ink-only conformance gate ----------------------------------------------
+// Every fill and stroke is the ink, the white ground, the neutral grey, the
+// neutral hairline or none. Any other colour (gold, a brand hue) fails the run.
+const ALLOWED = new Set([INK, GROUND, MUTED, HAIRLINE, "none"]);
 function conform(svg) {
-  const navyGround = new RegExp(`<rect[^>]+fill="${NAVY}"`).test(svg);
-  if (navyGround && svg.includes(`fill="${MUSTARD}"`))
-    throw new Error("brand-rule violation: mustard on the navy ground");
+  for (const m of svg.matchAll(/\s(?:fill|stroke)="([^"]+)"/g))
+    if (!ALLOWED.has(m[1].toLowerCase()))
+      throw new Error(`ink-only rule violation: colour ${m[1]} in a generated asset`);
   return svg;
 }
 function caption(text, size, fill, letterSpacing = 0.18) {
-  if (fill === MUSTARD)
-    throw new Error(
-      "brand-rule violation: mustard is reserved for the mark/wordmark — captions use cream or slate"
-    );
+  if (fill === INK)
+    throw new Error("the tagline is set in the neutral grey, not in the ink of the logo");
   const o = outlined(mono, text.toUpperCase(), size, { letterSpacing });
   return {
     ...o,
@@ -146,32 +143,42 @@ function caption(text, size, fill, letterSpacing = 0.18) {
 }
 
 // ---- icon (WordPress.org directory icon) ------------------------------------
-// Favicon recipe (design assets/logo/variants.json applications.favicon, and the
-// reference implementation cinatra-ai/cinatra src/app/icon.svg): the mustard
-// fedora on a clean WHITE/paper ground with a hairline border. The brand rule is
-// "Mustard on paper or surface ... Never mustard on a coloured chip or on the
-// navy ground" — so the directory icon is NOT the navy app-icon ground. Square
-// canvas (no rounded-corner chip). Favicon geometry on the 512 canvas: the drawn
-// fedora occupies 368x192 from native (72,64); scale 1.10, translate (-25.6 80)
-// centres it edge-to-edge (tx = (512 - 368*1.10)/2 - 72*1.10 = -25.6;
-// ty = (512 - 192*1.10)/2 - 64*1.10 = 80). The hairline is the design line token
-// rgba(21,33,58,0.14), inset 8 with a 16-unit stroke for sharp 128/256 downsampling.
-const HAIRLINE = "rgba(21,33,58,0.14)";
+// The compact mark (square, 192 units) on a white 512 canvas with a neutral
+// hairline, inset 8 with a 16-unit stroke for sharp 128/256 downsampling. The
+// mark spans 405 units (79% of the canvas, the width of the earlier icon), so
+// it stays inside the circular mask WordPress applies.
+const ICON_MARK = 405;
 function iconSvg() {
+  const s = ICON_MARK / MARK_COMPACT.box[2];
+  const o = (512 - ICON_MARK) / 2;
   return conform(
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">` +
-      `<rect x="8" y="8" width="496" height="496" fill="#ffffff" stroke="${HAIRLINE}" stroke-width="16"/>` +
-      `<g transform="translate(-25.6 80) scale(1.1)" fill="${MUSTARD}">${FEDORA_PATHS}</g>` +
+      `<rect x="8" y="8" width="496" height="496" fill="${GROUND}" stroke="${HAIRLINE}" stroke-width="16"/>` +
+      `<g transform="translate(${r2(o)} ${r2(o)}) scale(${s.toFixed(5)}) translate(${-MARK_COMPACT.box[0]} ${-MARK_COMPACT.box[1]})">` +
+      `<path fill="${INK}" fill-rule="evenodd" d="${MARK_COMPACT.d}"/></g>` +
       `</svg>`
   );
 }
 
 // ---- banner (WordPress.org directory banner) --------------------------------
-// Light banner: paper ground + mustard horizontal lockup + tagline in slate.
-// Mirrors design bannerSvg(...,"light"): lockup height capped, tagline tracked.
-function placeLockup(fill, x, y, h) {
-  const s = h / LOCK.h;
-  return `<g transform="translate(${x} ${y}) scale(${r2(s)})" fill="${fill}">${lockContent}</g>`;
+// The horizontal lockup: the mark, a gap of data-gap x the mark height, and the
+// wordmark, its ink box centred on the mark. Tagline below in tracked capitals.
+function lockupWidth(h) {
+  const wh = h * WORDMARK_HEIGHT_RATIO;
+  return h + MARK.gap * h + WORDMARK_BOX[2] * (wh / WORDMARK_BOX[3]);
+}
+function placeLockup(x, y, h) {
+  const ms = h / MARK.box[3];
+  const wh = h * WORDMARK_HEIGHT_RATIO;
+  const ws = wh / WORDMARK_BOX[3];
+  const wx = x + h + MARK.gap * h;
+  const wy = y + (h - wh) / 2;
+  return (
+    `<g transform="translate(${r2(x)} ${r2(y)}) scale(${ms.toFixed(5)}) translate(${-MARK.box[0]} ${-MARK.box[1]})">` +
+    `<path fill="${INK}" fill-rule="evenodd" d="${MARK.d}"/></g>` +
+    `<g transform="translate(${r2(wx)} ${r2(wy)}) scale(${ws.toFixed(5)}) translate(${-WORDMARK_BOX[0]} ${-WORDMARK_BOX[1]})">` +
+    `<path fill="${INK}" fill-rule="evenodd" d="${WORDMARK.d}"/></g>`
+  );
 }
 // The one product claim; the banner states it verbatim (the mono caption is set in
 // capitals by caption(), a display style, not a variant of the words).
@@ -183,7 +190,7 @@ function bannerSvg(W, H) {
       `Design token voice.tagline is "${tagline}", not the product claim "${PRODUCT_CLAIM}" — update the design checkout (DESIGN_REPO) first`
     );
   const lockH = Math.min(H * 0.34, 120);
-  const lockW = LOCK.w * (lockH / LOCK.h);
+  const lockW = lockupWidth(lockH);
   const x = (W - lockW) / 2;
   const y = (H - lockH) / 2 - H * 0.06;
   // Caption: tracked mono capitals, fitted so it never runs wider than the lockup.
@@ -196,8 +203,8 @@ function bannerSvg(W, H) {
   const tag = cap.path((W - cap.w) / 2, y + lockH + H * 0.14);
   return conform(
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}">` +
-      `<rect width="${W}" height="${H}" fill="${PAPER}"/>` +
-      `${placeLockup(MUSTARD, r2(x), r2(y), lockH)}${tag}` +
+      `<rect width="${W}" height="${H}" fill="${GROUND}"/>` +
+      `${placeLockup(x, y, lockH)}${tag}` +
       `</svg>`
   );
 }
@@ -226,20 +233,20 @@ async function emit(name, svg, w, h, meta) {
 
 const icon = iconSvg();
 await emit("icon-128x128.png", icon, 128, 128, {
-  source: "design assets/logo/cinatra-mark.svg",
-  colorway: "favicon (mustard fedora on white/paper, hairline border)",
+  source: "design assets/logo/next/mark.compact.svg",
+  colorway: "ink mark on white, neutral hairline border",
 });
 await emit("icon-256x256.png", icon, 256, 256, {
-  source: "design assets/logo/cinatra-mark.svg",
-  colorway: "favicon (mustard fedora on white/paper, hairline border)",
+  source: "design assets/logo/next/mark.compact.svg",
+  colorway: "ink mark on white, neutral hairline border",
 });
 await emit("banner-772x250.png", bannerSvg(772, 250), 772, 250, {
-  source: "design assets/logo/cinatra-lockup-horizontal.svg",
-  colorway: "mustard on paper + slate tagline",
+  source: "design assets/logo/next/mark.svg + wordmark.svg",
+  colorway: "ink lockup on white + neutral grey tagline",
 });
 await emit("banner-1544x500.png", bannerSvg(1544, 500), 1544, 500, {
-  source: "design assets/logo/cinatra-lockup-horizontal.svg",
-  colorway: "mustard on paper + slate tagline",
+  source: "design assets/logo/next/mark.svg + wordmark.svg",
+  colorway: "ink lockup on white + neutral grey tagline",
 });
 
 // No screenshots are generated. wp.org screenshots must be real browser captures
@@ -252,7 +259,7 @@ const manifest = {
     description:
       "Provenance for the WordPress.org plugin-directory assets in .wordpress-org/. Derived from the Cinatra design system (masters + tokens + brand spec); regenerate with tools/generate-wordpress-org-assets.mjs — never hand-edit.",
     designSource: "Cinatra design system",
-    note: "icon + banner derive from the design system masters. The directory icon follows the brand favicon treatment — the mustard fedora on a clean white/paper ground with a hairline border (design assets/logo/variants.json: 'Mustard on paper or surface ... Never mustard on a coloured chip or on the navy ground'). screenshot-1.png, screenshot-2.png and screenshot-3.png are real captures of the plugin running in a live wp-admin (assistant in action, account sign-in, and the connect/settings page), not generated assets; their captions live in readme.txt under == Screenshots ==.",
+    note: "icon + banner derive from the design system masters. The logo is ink only: the decided mark (icon) and the mark with the wordmark (banner) in the ink of the masters, on a neutral white ground; no brand colour. screenshot-1.png, screenshot-2.png and screenshot-3.png are real captures of the plugin running in a live wp-admin (assistant in action, account sign-in, and the connect/settings page), not generated assets; their captions live in readme.txt under == Screenshots ==.",
   },
   entries,
 };

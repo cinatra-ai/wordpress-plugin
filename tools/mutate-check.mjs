@@ -105,7 +105,7 @@ const MUTATIONS = [
   ["0d  go back to the background shorthand for a colour slot",
     (s) => s.replace("background-color: var(--cinatra-widget-header, Canvas);", "background: var(--cinatra-widget-header, Canvas);")],
   ["0d  fall back to a colour that is not a system colour",
-    (s) => s.replace("var(--cinatra-widget-foreground, CanvasText); letter-spacing", "var(--cinatra-widget-foreground, black); letter-spacing")],
+    (s) => s.replace(".cw-wordmark { display: block; color: var(--cinatra-widget-foreground, CanvasText); }", ".cw-wordmark { display: block; color: var(--cinatra-widget-foreground, black); }")],
   ["0d  set a colour from script",
     (s) => s.replace("  var isOpen = false;", "  circle.style.backgroundColor = 'red';\n  var isOpen = false;")],
   ["0d  paint the logo with a literal again",
