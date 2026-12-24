@@ -521,7 +521,7 @@
   //   - the focus of the launcher and the close control is the focus of Input
   //     and Button: a border in the ring colour (the ring role) and a 3px halo
   //     of the ring at 30%, drawn as the outline. The halo is composited over
-  //     the ground it sits on: the card (the ring-halo role) for the launcher,
+  //     the ground it sits on: the page (the ring-halo role) for the launcher,
   //     the header (the ring-halo-header role) for the close control.
   // The header and the frame are parts of the widget, not primitives.
   //
@@ -657,7 +657,7 @@
     '    --cinatra-widget-launcher-border: var(--cinatra-widget-dark-launcher-border, #232323);',
     '    --cinatra-widget-logo: var(--cinatra-widget-dark-logo, #fafafa);',
     '    --cinatra-widget-ring: var(--cinatra-widget-dark-ring, #8fb0cc);',
-    '    --cinatra-widget-ring-halo: var(--cinatra-widget-dark-ring-halo, #3b454d);',
+    '    --cinatra-widget-ring-halo: var(--cinatra-widget-dark-ring-halo, #323c44);',
     '    --cinatra-widget-edge: var(--cinatra-widget-dark-edge, #222222);',
     '    --cinatra-widget-ring-halo-header: var(--cinatra-widget-dark-ring-halo-header, #464f58);',
     '    --cinatra-widget-hover-header: var(--cinatra-widget-dark-hover-header, #2f2f2f);',

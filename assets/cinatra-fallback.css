@@ -142,7 +142,7 @@
 
 	#cw-fallback-btn:focus-visible {
 		border-color: var(--cinatra-widget-dark-ring, #8fb0cc);
-		outline-color: var(--cinatra-widget-dark-ring-halo, #3b454d);
+		outline-color: var(--cinatra-widget-dark-ring-halo, #323c44);
 	}
 
 	#cw-fallback-error {
