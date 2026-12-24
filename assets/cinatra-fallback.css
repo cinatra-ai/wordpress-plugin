@@ -15,10 +15,12 @@
  * theme (32px, a 1px border, no shadow; the round shape is new), the notice
  * is the Toast (18px radius, 16px padding, 13px text, the toast shadow), and
  * its close control is the ghost icon Button (28px), the same as the close
- * control of the widget panel. Each focus ring is 3px in the border role.
+ * control of the widget panel. Each focus ring is a 3px outline in the ring
+ * role, with the stock neutral ring (#44657f) as fallback, the same as the
+ * widget script.
  *
- * Colour literals: the stock dark values in the dark rule, and the black of
- * the notice shadow (`rgba(0, 0, 0, .1)`). The shadow literal is the only
+ * Colour literals: the stock dark values in the dark rule, the stock ring of
+ * each focus ring, and the black of the notice shadow (`rgba(0, 0, 0, .1)`). The shadow literal is the only
  * colour literal that is not a theme value.
  *
  * SPDX-License-Identifier: GPL-2.0-or-later
@@ -61,7 +63,7 @@
 }
 
 #cw-fallback-btn:focus-visible {
-	outline: 3px solid var(--cinatra-widget-border, ButtonBorder);
+	outline: 3px solid var(--cinatra-widget-ring, #44657f);
 	outline-offset: 0;
 }
 
@@ -118,7 +120,7 @@
 }
 
 #cw-fallback-error .cw-fe-close:focus-visible {
-	outline: 3px solid var(--cinatra-widget-border, ButtonBorder);
+	outline: 3px solid var(--cinatra-widget-ring, #44657f);
 	outline-offset: 0;
 }
 
@@ -140,7 +142,7 @@
 	}
 
 	#cw-fallback-btn:focus-visible {
-		outline-color: var(--cinatra-widget-dark-border, #2e2e2e);
+		outline-color: var(--cinatra-widget-dark-ring, #8fb0cc);
 	}
 
 	#cw-fallback-error {
@@ -159,7 +161,7 @@
 	}
 
 	#cw-fallback-error .cw-fe-close:focus-visible {
-		outline-color: var(--cinatra-widget-dark-border, #2e2e2e);
+		outline-color: var(--cinatra-widget-dark-ring, #8fb0cc);
 	}
 
 	#cw-fallback-error .cw-fe-msg {

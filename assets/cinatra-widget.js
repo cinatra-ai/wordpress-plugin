@@ -512,15 +512,21 @@
   //     shadow. Its edge takes the one border role of the widget theme;
   //   - the close control is the ghost icon Button, size icon-sm (28px): the
   //     foreground at rest, the hover ground and ink on hover;
-  //   - each focus ring is 3px, in the border role (the widget theme has no
-  //     ring role).
+  //   - each focus ring is a 3px outline in the ring role of the widget
+  //     theme. The application draws its focus as an edge in the ring colour
+  //     and a 3px halo of the ring at 30%; the ring at 30% does not read on
+  //     the card, so the chrome takes the ring at full strength.
   // The header and the frame are parts of the widget, not primitives.
   //
   // COLOURS: each theme colour is a custom property of the widget theme
   // (`--cinatra-widget-*`). The colour literals of this script are the stock
-  // dark values of the dark rule (see DARK HOST PAGE) and the black of the
-  // panel shadow (two layers of `rgba(0,0,0,0.1)`). The shadow literals are
-  // the only colour literals that are not a theme value.
+  // dark values of the dark rule (see DARK HOST PAGE), the stock neutral ring
+  // (#44657f) as the fallback of the ring role in each focus ring, and the
+  // black of the panel shadow (two layers of `rgba(0,0,0,0.1)`). The shadow
+  // literals are the only colour literals that are not a theme value. The
+  // ring has a literal fallback because a system colour gives no ring that
+  // reads on its ground, and an instance released before the ring role sends
+  // none: the focus ring then keeps the ring of the default theme.
   //
   // The CMS server reads the theme of the instance and prints the properties
   // on the host element; a custom property inherits into the shadow tree
@@ -563,7 +569,7 @@
     '  touch-action: none;',
     '}',
     '.cw-circle:hover { background-color: var(--cinatra-widget-hover, ButtonFace); }',
-    '.cw-circle:focus-visible { outline: 3px solid var(--cinatra-widget-border, ButtonBorder); outline-offset: 0; }',
+    '.cw-circle:focus-visible { outline: 3px solid var(--cinatra-widget-ring, #44657f); outline-offset: 0; }',
 
     /* Expanded widget: position:fixed container. */
     '.cw-widget {',
@@ -606,7 +612,7 @@
     '  display: flex; align-items: center; justify-content: center; flex-shrink: 0;',
     '}',
     '.cw-close:hover { background-color: var(--cinatra-widget-hover, ButtonFace); color: var(--cinatra-widget-hover-foreground, ButtonText); }',
-    '.cw-close:focus-visible { outline: 3px solid var(--cinatra-widget-border, ButtonBorder); outline-offset: 0; }',
+    '.cw-close:focus-visible { outline: 3px solid var(--cinatra-widget-ring, #44657f); outline-offset: 0; }',
 
     /* Conversation body: the sandboxed embed iframe fills the panel body. */
     '.cw-frame-host { flex: 1; min-height: 0; display: flex; }',
@@ -642,6 +648,7 @@
     '    --cinatra-widget-launcher: var(--cinatra-widget-dark-launcher, #171717);',
     '    --cinatra-widget-launcher-border: var(--cinatra-widget-dark-launcher-border, #2e2e2e);',
     '    --cinatra-widget-logo: var(--cinatra-widget-dark-logo, #fafafa);',
+    '    --cinatra-widget-ring: var(--cinatra-widget-dark-ring, #8fb0cc);',
     '  }',
     '}',
   ].join('\n');
