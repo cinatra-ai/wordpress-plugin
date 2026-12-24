@@ -454,10 +454,11 @@ const ANY_COLOUR_VALUE_RE = /#[0-9a-f]{3,8}(?![0-9a-z_-])|\b(?:rgba?|hsla?|hwb|l
 const SHADOW_VALUE_RE = /^(?:-?[\d.]+(?:px)?\s+){2,4}rgba\(0,0,0,0\.\d+\)$/;
 const styleArray = (code.match(/style\.textContent\s*=\s*\[([\s\S]*?)\]\.join\(/) || [])[1] || "";
 const chromeCssAll = (styleArray.match(/'(?:[^'\\]|\\.)*'/g) || []).map((quoted) => quoted.slice(1, -1)).join("\n");
-// The dark host page (cinatra#3967): ONE rule, `@media (prefers-color-scheme:
-// dark)` on the two top-level boxes, may hold literals, and only as
-// `--cinatra-widget-<role>: #rrggbb` for exactly the roles the sheet reads. It
-// is checked by 0e and taken out of the scan below.
+// The dark host page (cinatra#3967, cinatra#6718): ONE rule, `@media
+// (prefers-color-scheme: dark)` on the two top-level boxes, may hold literals,
+// and only as `--cinatra-widget-<role>: var(--cinatra-widget-dark-<role>,
+// #rrggbb)` for exactly the roles the sheet reads. It is checked by 0e and
+// taken out of the scan below.
 const DARK_BLOCK_RE = /@media \(prefers-color-scheme: dark\) \{\n\s*\.cw-circle, \.cw-widget \{\n([^{}]*)\n\s*\}\n\}/;
 const darkBlockMatch = chromeCssAll.match(DARK_BLOCK_RE);
 const chromeCss = darkBlockMatch ? chromeCssAll.replace(darkBlockMatch[0], "") : chromeCssAll;
@@ -470,7 +471,7 @@ for (const ruleBody of chromeCss.match(/\{[^}]*\}/g) || []) {
     const prop = decl.slice(0, colon).trim().toLowerCase();
     const value = decl.slice(colon + 1).trim();
     if (prop === "box-shadow") {
-      if (!SHADOW_VALUE_RE.test(value)) badColourDecls.push(decl.trim());
+      if (!value.split(/,(?![^(]*\))/).every((layer) => SHADOW_VALUE_RE.test(layer.trim()))) badColourDecls.push(decl.trim());
     } else if (COLOUR_PROPS.has(prop)) {
       const rest = value.replace(THEME_REF_RE, () => { themeRefs++; return ""; });
       const restTokens = rest.trim().split(/\s+/).filter(Boolean);
@@ -487,7 +488,7 @@ const codeOutsideChromeCss = code.replace(styleArray, "");
 const scriptColourHit = (codeOutsideChromeCss.match(ANY_COLOUR_VALUE_RE) || [])[0] || "";
 const styleColourWrite = (code.match(/\.style\s*\.\s*(?:color|background|backgroundColor|backgroundImage|borderColor|border|outline|fill|stroke)\s*=/) || [])[0] || "";
 assert(
-  "0d — the chrome holds no colour literal: each colour is a custom property of the widget theme",
+  "0d — outside the dark rule the chrome holds no colour literal but the black of its box shadows: each colour is a custom property of the widget theme",
   chromeCss.length > 0 &&
     badColourDecls.length === 0 &&
     scriptColourHit === "" &&
@@ -501,26 +502,37 @@ assert(
       : "the chrome no longer reads the `--cinatra-widget-*` properties with a system colour fallback, or the logo no longer takes `currentColor`",
 );
 
-// On a dark host page the chrome takes the dark values of the default theme.
-// The instance serves its theme in light mode only, so the widget carries the
-// dark values of the default pack in one media rule. Each declaration must be a
-// role the light sheet reads, with a lower-case `#rrggbb`; every role is set,
-// so a dark page never mixes a dark ground with a light ink. No other media
-// rule or literal may appear (0d still scans the rest), and the script sets no
-// colour, so CSS alone switches the mode.
-const lightRoles = new Set((chromeCss.match(/var\((--cinatra-widget-[a-z-]+),/g) || []).map((m) => m.slice(4, -1)));
+// On a dark host page the chrome takes the dark values of the instance theme.
+// The CMS server prints them on the host element as `--cinatra-widget-dark-*`
+// (widget theme format 2). The widget carries the dark values of the default
+// pack in one media rule, as the fallback when the instance sends no dark
+// value (format 1, or no theme). Each declaration must be a role the light
+// sheet reads, set to the dark property of the SAME role with a lower-case
+// `#rrggbb` fallback; every role is set, so a dark page never mixes a dark
+// ground with a light ink. No other media rule or literal may appear (0d still
+// scans the rest), and the script sets no colour, so CSS alone switches the
+// mode.
+// The dark rule of the script is also the source of the stock dark values of
+// the fallback style sheet (gate 0f compares them). So it sets each role that
+// the chrome or the fallback sheet reads.
+const fallbackDarkStart = fallbackCss.indexOf("@media (prefers-color-scheme: dark)");
+const fallbackLightCss = fallbackDarkStart < 0 ? fallbackCss : fallbackCss.slice(0, fallbackDarkStart);
+const fallbackDarkCss = fallbackDarkStart < 0 ? "" : fallbackCss.slice(fallbackDarkStart).replace(/^[^{]*\{/, "").replace(/\}\s*$/, "");
+const lightRoles = new Set(
+  ((chromeCss + "\n" + fallbackLightCss).match(/var\((--cinatra-widget-[a-z-]+),/g) || []).map((m) => m.slice(4, -1)),
+);
 const darkDecls = darkBlockMatch
   ? darkBlockMatch[1].split(";").map((d) => d.trim()).filter(Boolean)
   : [];
 const darkNames = new Set();
 const badDarkDecls = darkDecls.filter((d) => {
-  const m = d.match(/^(--cinatra-widget-[a-z-]+): (#[0-9a-f]{6})$/);
-  if (!m || !lightRoles.has(m[1]) || darkNames.has(m[1])) return true;
+  const m = d.match(/^(--cinatra-widget-([a-z-]+)): var\(--cinatra-widget-dark-([a-z-]+), (#[0-9a-f]{6})\)$/);
+  if (!m || m[2] !== m[3] || !lightRoles.has(m[1]) || darkNames.has(m[1])) return true;
   darkNames.add(m[1]);
   return false;
 });
 assert(
-  "0e: on a dark host page (prefers-color-scheme) the chrome takes the dark values of the default theme",
+  "0e: on a dark host page (prefers-color-scheme) the chrome takes the dark values of the instance, else of the default theme",
   darkBlockMatch !== null &&
     (chromeCssAll.match(/@media/g) || []).length === 1 &&
     badDarkDecls.length === 0 &&
@@ -529,8 +541,111 @@ assert(
   darkBlockMatch === null
     ? "no `@media (prefers-color-scheme: dark)` rule on `.cw-circle, .cw-widget` in the chrome style sheet"
     : badDarkDecls.length > 0
-      ? `a dark declaration that is not a known role with a #rrggbb value: ${badDarkDecls.slice(0, 3).join(" | ")}`
+      ? `a dark declaration that is not a known role set to its own dark property with a #rrggbb fallback: ${badDarkDecls.slice(0, 3).join(" | ")}`
       : "the dark rule does not set every role the chrome reads, or a second media rule appeared",
+);
+
+// The chrome is drawn from the primitives of the application components page
+// of the default theme. A part that is a primitive takes the values of the
+// primitive, in the script and in the fallback style sheet alike:
+//   - launcher and fallback button: the outline icon Button, 32px, the one
+//     border colour at 1px, no shadow; the round shape is new (AC has no
+//     floating action button);
+//   - open panel: the Popover surface, the 2xl radius (18px) and the large
+//     shadow; the ring takes the one border role of the widget theme;
+//   - fallback notice: the Toast, the 2xl radius, 16px padding, 13px text and
+//     the toast shadow;
+//   - both close controls: ONE ghost icon Button (icon-sm, 28px): the
+//     foreground at rest, the hover ground and ink, and a 3px focus ring.
+// Each focus ring takes the border role: the widget theme has no ring role.
+const normCss = (v) => v.replace(/\s+/g, " ").replace(/\(\s*/g, "(").replace(/\s*\)/g, ")")
+  .replace(/\s*,\s*/g, ",").replace(/(^|[\s,(])\.(\d)/g, "$10.$2").trim();
+function rulesOf(css) {
+  const rules = new Map();
+  for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const sel = m[1].trim().replace(/\s+/g, " ");
+    const decls = rules.get(sel) || new Map();
+    for (const decl of m[2].split(";")) {
+      const colon = decl.indexOf(":");
+      if (colon < 0) continue;
+      decls.set(decl.slice(0, colon).trim().toLowerCase(), normCss(decl.slice(colon + 1)));
+    }
+    rules.set(sel, decls);
+  }
+  return rules;
+}
+const chromeRules = rulesOf(chromeCss);
+const fallbackRules = rulesOf(fallbackLightCss);
+const fallbackDarkRules = rulesOf(fallbackDarkCss);
+const RING = { outline: "3px solid var(--cinatra-widget-border,ButtonBorder)", "outline-offset": "0" };
+const GHOST_ICON = {
+  width: "28px", height: "28px", padding: "0", border: "none", "border-radius": "18px", background: "none",
+  color: "var(--cinatra-widget-foreground,CanvasText)", "font-size": "20px", "line-height": "1",
+};
+const GHOST_ICON_HOVER = {
+  "background-color": "var(--cinatra-widget-hover,ButtonFace)", color: "var(--cinatra-widget-hover-foreground,ButtonText)",
+};
+const OUTLINE_ICON = {
+  width: "32px", height: "32px", "border-radius": "9999px",
+  border: "1px solid var(--cinatra-widget-launcher-border,ButtonBorder)",
+  "background-color": "var(--cinatra-widget-launcher,ButtonFace)",
+};
+const PRIMITIVE_PARTS = [
+  ["launcher", chromeRules, ".cw-circle", OUTLINE_ICON, ["box-shadow"]],
+  ["launcher on hover", chromeRules, ".cw-circle:hover", { "background-color": "var(--cinatra-widget-hover,ButtonFace)" }, []],
+  ["launcher focus ring", chromeRules, ".cw-circle:focus-visible", RING, []],
+  ["fallback button", fallbackRules, "#cw-fallback-btn", OUTLINE_ICON, ["box-shadow"]],
+  ["fallback button on hover", fallbackRules, "#cw-fallback-btn:hover", { "background-color": "var(--cinatra-widget-hover,ButtonFace)" }, []],
+  ["fallback button focus ring", fallbackRules, "#cw-fallback-btn:focus-visible", RING, []],
+  ["panel (Popover)", chromeRules, ".cw-panel", {
+    "border-radius": "18px", border: "1px solid var(--cinatra-widget-border,ButtonBorder)",
+    "box-shadow": "0 10px 15px -3px rgba(0,0,0,0.1),0 4px 6px -4px rgba(0,0,0,0.1)",
+    "background-color": "var(--cinatra-widget-surface,Canvas)",
+  }, []],
+  ["fallback notice (Toast)", fallbackRules, "#cw-fallback-error", {
+    "box-sizing": "border-box", width: "280px",
+    "border-radius": "18px", border: "1px solid var(--cinatra-widget-border,ButtonBorder)", padding: "16px",
+    "box-shadow": "0 4px 12px rgba(0,0,0,0.1)", "background-color": "var(--cinatra-widget-surface,Canvas)",
+    font: "13px/19.5px Geist,system-ui,sans-serif",
+  }, []],
+  ["header close", chromeRules, ".cw-close", GHOST_ICON, []],
+  ["header close on hover", chromeRules, ".cw-close:hover", GHOST_ICON_HOVER, []],
+  ["header close focus ring", chromeRules, ".cw-close:focus-visible", RING, []],
+  ["notice close", fallbackRules, "#cw-fallback-error .cw-fe-close", GHOST_ICON, []],
+  ["notice close on hover", fallbackRules, "#cw-fallback-error .cw-fe-close:hover", GHOST_ICON_HOVER, []],
+  ["notice close focus ring", fallbackRules, "#cw-fallback-error .cw-fe-close:focus-visible", RING, []],
+];
+const primitiveMisses = [];
+for (const [part, rules, sel, want, absent] of PRIMITIVE_PARTS) {
+  const got = rules.get(sel);
+  if (!got) { primitiveMisses.push(`${part}: no rule \`${sel}\``); continue; }
+  for (const [prop, value] of Object.entries(want)) {
+    if (got.get(prop) !== value) primitiveMisses.push(`${part}: ${prop} is \`${got.get(prop)}\`, the primitive gives \`${value}\``);
+  }
+  for (const prop of absent) {
+    if (got.has(prop) && got.get(prop) !== "none") primitiveMisses.push(`${part}: ${prop} \`${got.get(prop)}\`, the primitive has none`);
+  }
+}
+// The fallback sheet switches to dark on its own: for each role a light rule
+// reads, the dark rule of the SAME selector reads the dark property of the
+// same role, with the stock dark value of this script as the fallback. So the
+// notice close takes the same dark roles as the header close.
+const stockDark = new Map(darkDecls.map((d) => d.match(/^(--cinatra-widget-[a-z-]+): var\(--cinatra-widget-dark-[a-z-]+, (#[0-9a-f]{6})\)$/)).filter(Boolean).map((m) => [m[1], m[2]]));
+const DARK_PROP = { border: "border-color", outline: "outline-color", background: "background-color" };
+for (const [sel, decls] of fallbackRules) {
+  for (const [prop, value] of decls) {
+    for (const m of value.matchAll(/var\((--cinatra-widget-([a-z-]+)),[A-Za-z]+\)/g)) {
+      const darkProp = DARK_PROP[prop] || prop;
+      const want = `var(--cinatra-widget-dark-${m[2]},${stockDark.get(m[1]) || "?"})`;
+      const got = (fallbackDarkRules.get(sel) || new Map()).get(darkProp);
+      if (got !== want) primitiveMisses.push(`fallback dark rule: \`${sel}\` ${darkProp} is \`${got}\`, want \`${want}\``);
+    }
+  }
+}
+assert(
+  "0f: each part of the chrome takes the values of its primitive (outline icon Button, Popover, Toast, ghost icon Button), and the fallback sheet takes the same dark roles",
+  primitiveMisses.length === 0,
+  primitiveMisses.slice(0, 4).join(" | "),
 );
 
 // ---------------------------------------------------------------------------

@@ -503,20 +503,43 @@
   //            Drag the top-left corner (.cw-resize) to resize width + panel height.
   // ---------------------------------------------------------------------------
   //
-  // COLOURS: this script holds no colour literal. Each colour is a custom
-  // property of the widget theme (`--cinatra-widget-*`). The CMS server reads
-  // the theme of the instance and prints the properties on the host element;
-  // a custom property inherits into the shadow tree (`all: initial` does not
-  // reset it). When the properties are absent, the fallback is a CSS system
+  // PRIMITIVES: each part of the chrome that is a primitive of the default
+  // theme takes the values of that primitive (gate 0f):
+  //   - the launcher is the outline icon Button: 32px, a 1px border, no
+  //     shadow. The round shape is new: the theme has no floating action
+  //     button;
+  //   - the panel is the Popover surface: the 2xl radius (18px) and the large
+  //     shadow. Its edge takes the one border role of the widget theme;
+  //   - the close control is the ghost icon Button, size icon-sm (28px): the
+  //     foreground at rest, the hover ground and ink on hover;
+  //   - each focus ring is 3px, in the border role (the widget theme has no
+  //     ring role).
+  // The header and the frame are parts of the widget, not primitives.
+  //
+  // COLOURS: each theme colour is a custom property of the widget theme
+  // (`--cinatra-widget-*`). The colour literals of this script are the stock
+  // dark values of the dark rule (see DARK HOST PAGE) and the black of the
+  // panel shadow (two layers of `rgba(0,0,0,0.1)`). The shadow literals are
+  // the only colour literals that are not a theme value.
+  //
+  // The CMS server reads the theme of the instance and prints the properties
+  // on the host element; a custom property inherits into the shadow tree
+  // (`all: initial` does not reset it). When the properties are absent, the fallback is a CSS system
   // colour, in matched pairs (Canvas with CanvasText, ButtonFace with
   // ButtonText). The browser makes no request for the theme.
   //
-  // DARK HOST PAGE (cinatra#3967): the chrome follows the colour scheme that the
-  // browser reports to the host page (prefers-color-scheme). The instance serves
-  // its theme in light mode only, so when dark is preferred the rule at the end of this sheet sets the same properties on the
-  // two top-level boxes of the shadow tree to the dark values of the default
-  // theme (the stock shadcn neutral pack, `.dark`, composited to opaque the
-  // same way the instance composites its light values). A property declared on
+  // DARK HOST PAGE (cinatra#3967, cinatra#6718): the chrome follows the colour
+  // scheme that the browser reports to the host page (prefers-color-scheme).
+  // When dark is preferred, the rule at the end of this sheet sets the same
+  // properties on the two top-level boxes of the shadow tree to the dark values
+  // of the instance. The CMS server prints those as `--cinatra-widget-dark-*`
+  // on the host element (widget theme format 2), and they inherit into the
+  // shadow tree like the light ones. The rule also sets the muted ink, which
+  // only the fallback style sheet reads: it holds the stock dark values of
+  // both. When the instance sends no dark value
+  // (format 1, or no theme), each role falls back to the dark value of the
+  // default theme (the stock shadcn neutral pack, `.dark`, composited to opaque
+  // the same way the instance composites its values). A property declared on
   // an element wins over the value it would inherit from the host element, so
   // no `!important` is needed. Only CSS switches the mode; the script sets no
   // colour and needs no matchMedia listener.
@@ -534,13 +557,13 @@
     '  width: 32px; height: 32px; border-radius: 9999px;',
     '  background-color: var(--cinatra-widget-launcher, ButtonFace);',
     '  color: var(--cinatra-widget-logo, ButtonText);',
-    '  border: 1.5px solid var(--cinatra-widget-launcher-border, ButtonBorder); cursor: pointer;',
+    '  border: 1px solid var(--cinatra-widget-launcher-border, ButtonBorder); cursor: pointer;',
     '  display: flex; align-items: center; justify-content: center;',
-    '  box-shadow: 0 4px 16px rgba(0,0,0,0.18);',
     '  transition: background 0.15s; z-index: 10000000;',
     '  touch-action: none;',
     '}',
     '.cw-circle:hover { background-color: var(--cinatra-widget-hover, ButtonFace); }',
+    '.cw-circle:focus-visible { outline: 3px solid var(--cinatra-widget-border, ButtonBorder); outline-offset: 0; }',
 
     /* Expanded widget: position:fixed container. */
     '.cw-widget {',
@@ -561,8 +584,8 @@
     '  position: absolute; top: 0; left: 0; right: 0; bottom: 0;',
     '  box-sizing: border-box;',
     '  background-color: var(--cinatra-widget-surface, Canvas); color: var(--cinatra-widget-foreground, CanvasText);',
-    '  border: 1px solid var(--cinatra-widget-border, ButtonBorder); border-radius: 16px;',
-    '  box-shadow: 0 16px 48px rgba(0,0,0,0.2);',
+    '  border: 1px solid var(--cinatra-widget-border, ButtonBorder); border-radius: 18px;',
+    '  box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1), 0 4px 6px -4px rgba(0,0,0,0.1);',
     '  display: flex; flex-direction: column; overflow: hidden;',
     '  z-index: 1;',
     '}',
@@ -578,11 +601,12 @@
     '.cw-wordmark { display: block; color: var(--cinatra-widget-foreground, CanvasText); }',
     '.cw-close {',
     '  background: none; border: none; cursor: pointer;',
-    '  font-size: 20px; line-height: 1; color: var(--cinatra-widget-muted-foreground, CanvasText);',
-    '  padding: 2px 6px; border-radius: 6px;',
-    '  display: flex; align-items: center; justify-content: center;',
+    '  width: 28px; height: 28px; padding: 0; border-radius: 18px;',
+    '  font-size: 20px; line-height: 1; color: var(--cinatra-widget-foreground, CanvasText);',
+    '  display: flex; align-items: center; justify-content: center; flex-shrink: 0;',
     '}',
     '.cw-close:hover { background-color: var(--cinatra-widget-hover, ButtonFace); color: var(--cinatra-widget-hover-foreground, ButtonText); }',
+    '.cw-close:focus-visible { outline: 3px solid var(--cinatra-widget-border, ButtonBorder); outline-offset: 0; }',
 
     /* Conversation body: the sandboxed embed iframe fills the panel body. */
     '.cw-frame-host { flex: 1; min-height: 0; display: flex; }',
@@ -603,15 +627,21 @@
        which owns the ceremony. This CMS page renders no auth UI, no auth error,
        and no credential input of any kind. */
 
-    /* Dark host page: the dark values of the default theme (see COLOURS). */
+    /* Dark host page: the dark values of the instance, else of the default
+       theme (see COLOURS). */
     '@media (prefers-color-scheme: dark) {',
     '  .cw-circle, .cw-widget {',
-    '    --cinatra-widget-surface: #171717; --cinatra-widget-foreground: #fafafa;',
-    '    --cinatra-widget-border: #2e2e2e; --cinatra-widget-header: #262626;',
-    '    --cinatra-widget-muted-foreground: #a1a1a1; --cinatra-widget-hover: #262626;',
-    '    --cinatra-widget-hover-foreground: #fafafa; --cinatra-widget-frame: #0a0a0a;',
-    '    --cinatra-widget-launcher: #171717; --cinatra-widget-launcher-border: #2e2e2e;',
-    '    --cinatra-widget-logo: #fafafa;',
+    '    --cinatra-widget-surface: var(--cinatra-widget-dark-surface, #171717);',
+    '    --cinatra-widget-foreground: var(--cinatra-widget-dark-foreground, #fafafa);',
+    '    --cinatra-widget-border: var(--cinatra-widget-dark-border, #2e2e2e);',
+    '    --cinatra-widget-header: var(--cinatra-widget-dark-header, #262626);',
+    '    --cinatra-widget-muted-foreground: var(--cinatra-widget-dark-muted-foreground, #a1a1a1);',
+    '    --cinatra-widget-hover: var(--cinatra-widget-dark-hover, #262626);',
+    '    --cinatra-widget-hover-foreground: var(--cinatra-widget-dark-hover-foreground, #fafafa);',
+    '    --cinatra-widget-frame: var(--cinatra-widget-dark-frame, #0a0a0a);',
+    '    --cinatra-widget-launcher: var(--cinatra-widget-dark-launcher, #171717);',
+    '    --cinatra-widget-launcher-border: var(--cinatra-widget-dark-launcher-border, #2e2e2e);',
+    '    --cinatra-widget-logo: var(--cinatra-widget-dark-logo, #fafafa);',
     '  }',
     '}',
   ].join('\n');

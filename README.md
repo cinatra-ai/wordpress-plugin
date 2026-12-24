@@ -36,7 +36,10 @@ reference. The same six chapters are available in this repository's
   reads them from the instance (`/embed/widget-theme.css`, a public file, read
   without a credential and with a strict parser) and prints them as CSS custom
   properties. The browser makes no request for them. When the read fails, the
-  chrome shows system colours.
+  chrome shows system colours. When the visitor prefers dark
+  (`prefers-color-scheme: dark`), the chrome and the fallback button use the
+  dark colours of the instance theme (widget theme format 2), or the dark
+  colours of the default theme when the instance sends none.
 - Holds no user credential at all. Sign-in happens inside the Cinatra assistant
   window, on the Cinatra origin; the WordPress page neither starts it nor
   receives anything from it. The page sends the assistant window one message
