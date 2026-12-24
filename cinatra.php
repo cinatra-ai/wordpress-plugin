@@ -2477,10 +2477,11 @@ add_action( 'add_option_cinatra_instance_id', 'cinatra_on_instance_identity_adde
 // media query. With format 1 there is no dark value, and the dark chrome
 // shows the stock dark values.
 //
-// THE RING (optional). The instance adds the ring role in format 2. It is the
-// one optional role (cinatra_widget_theme_optional_roles()): an instance
-// released before it sends no ring, and the theme still applies. Each focus
-// ring then shows the stock neutral ring of the style sheet and the script.
+// THE OPTIONAL ROLES. The instance adds the ring, the ring halo and the panel
+// edge in format 2 (cinatra_widget_theme_optional_roles()). An instance
+// released before them sends none, and the theme still applies. The focus
+// and the panel edge then show the stock neutral values of the style sheet
+// and the script.
 // ---------------------------------------------------------------------------
 
 /**
@@ -2513,7 +2514,7 @@ function cinatra_widget_theme_roles(): array {
  * @return string[] The property names.
  */
 function cinatra_widget_theme_optional_roles(): array {
-	return array( '--cinatra-widget-ring' );
+	return array( '--cinatra-widget-ring', '--cinatra-widget-ring-halo', '--cinatra-widget-edge' );
 }
 
 /**
@@ -2553,8 +2554,8 @@ function cinatra_widget_theme_dark_roles(): array {
  * plugin does not know is left out, so the instance can add a role. A rule
  * without each required role gives an empty map: the values of one mode apply
  * whole or not at all, because a ground of the theme with an ink of the
- * fallback (or the reverse) can be unreadable. An optional role (the ring) is
- * taken when it is there; a rule without it still applies.
+ * fallback (or the reverse) can be unreadable. An optional role (ring, ring
+ * halo, edge) is taken when it is there; a rule without it still applies.
  *
  * @param string $declarations The text between the braces of the rule, already held to the strict grammar.
  * @return array<string,string>|null Role => `#rrggbb`, the required roles then the optional roles present; empty when a required role is absent; null when a name is there twice.
@@ -2607,7 +2608,7 @@ function cinatra_parse_widget_theme_rule( string $declarations ): ?array {
  * The dark values follow the same rule on their own. A dark rule that does
  * not hold each required role once as `#rrggbb` (a value of another
  * notation, a name twice, a required role absent) drops every dark value, and
- * the light values stay. The ring is optional in each mode.
+ * the light values stay. Each mode may leave out an optional role.
  * The dark chrome then shows the stock dark values. The dark rule holds no
  * brace and no line end, so the grammar of the body stays anchored.
  *
@@ -2723,9 +2724,9 @@ function cinatra_widget_theme(): array {
  * again here, whatever the cache holds. One light role that is absent or not
  * such a value gives '': the theme applies whole or not at all. The dark
  * names follow the same rule on their own: one bad dark value drops every
- * dark value, and the light rule stays. An optional role (the ring) that is
- * absent or not such a value is left out alone; the dark ring is printed only
- * with the dark values.
+ * dark value, and the light rule stays. An optional role (ring, halo, edge)
+ * that is absent or not such a value is left out alone; the dark optional
+ * roles are printed only with the dark values.
  *
  * @return string The CSS text.
  */
@@ -2906,7 +2907,8 @@ add_action(
 
 		// Markup only — no inline <style>/<script>. Styling comes from the enqueued
 		// cinatra-fallback.css; behaviour from the enqueued cinatra-fallback.js.
-		// The SVG uses currentColor; the style sheet sets the colour from the widget theme.
+		// The SVGs use currentColor; the style sheet sets the colour from the widget theme.
+		// The notice is the Toast: one row with the icon, the message and the X close.
 		echo '<div id="cinatra-root"></div>';
 		?>
 	<button id="cw-fallback-btn" title="<?php echo esc_attr__( 'Cinatra AI Assistant', 'cinatra' ); ?>" aria-label="<?php echo esc_attr__( 'Cinatra AI Assistant', 'cinatra' ); ?>">
@@ -2916,11 +2918,11 @@ add_action(
 		</svg>
 	</button>
 	<div id="cw-fallback-error">
-		<div class="cw-fe-header">
-		<p class="cw-fe-title"><?php echo esc_html__( 'Cinatra is unavailable', 'cinatra' ); ?></p>
-		<button class="cw-fe-close" id="cw-fe-close" aria-label="<?php echo esc_attr__( 'Close', 'cinatra' ); ?>">&times;</button>
-		</div>
+		<div class="cw-fe-row">
+		<svg class="cw-fe-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>
 		<p class="cw-fe-msg" id="cw-fe-msg"><?php echo esc_html__( 'Could not connect to your Cinatra instance.', 'cinatra' ); ?></p>
+		<button type="button" class="cw-fe-close" id="cw-fe-close" aria-label="<?php echo esc_attr__( 'Close', 'cinatra' ); ?>"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+		</div>
 	</div>
 		<?php
 	}

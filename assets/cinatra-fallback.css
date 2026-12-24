@@ -12,16 +12,19 @@
  * values of the widget script.
  *
  * Primitives: the fallback button is the outline icon Button of the default
- * theme (32px, a 1px border, no shadow; the round shape is new), the notice
- * is the Toast (18px radius, 16px padding, 13px text, the toast shadow), and
- * its close control is the ghost icon Button (28px), the same as the close
- * control of the widget panel. Each focus ring is a 3px outline in the ring
- * role, with the stock neutral ring (#44657f) as fallback, the same as the
- * widget script.
+ * theme (32px, a 1px border, the background colour, no shadow; the round
+ * shape is new). Its focus is the focus of Input and Button: a border in the
+ * ring colour and a 3px halo of the ring at 30% (the ring and ring-halo
+ * roles, with the stock neutral values #44657f and #c7d1d9 as fallback). The
+ * notice is the Toast: 18px radius, 16px padding, 13px text, the toast
+ * shadow, one row with the icon, the message in weight 500 and the close
+ * control. The close control is the bare 13px X of the Toast at 0.55
+ * opacity; on focus it is opaque with a 1px outline in the ring colour.
  *
- * Colour literals: the stock dark values in the dark rule, the stock ring of
- * each focus ring, and the black of the notice shadow (`rgba(0, 0, 0, .1)`). The shadow literal is the only
- * colour literal that is not a theme value.
+ * Colour literals: the stock dark values in the dark rule, the stock light
+ * ring and halo of the focus rules, and the black of the notice shadow
+ * (`rgba(0, 0, 0, .1)`). The shadow literal is the only colour literal that is
+ * not a theme value.
  *
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -46,7 +49,7 @@
 	width: 32px;
 	height: 32px;
 	border-radius: 9999px;
-	background-color: var(--cinatra-widget-launcher, ButtonFace);
+	background-color: var(--cinatra-widget-frame, ButtonFace);
 	color: var(--cinatra-widget-logo, ButtonText);
 	border: 1px solid var(--cinatra-widget-launcher-border, ButtonBorder);
 	cursor: pointer;
@@ -63,7 +66,8 @@
 }
 
 #cw-fallback-btn:focus-visible {
-	outline: 3px solid var(--cinatra-widget-ring, #44657f);
+	border-color: var(--cinatra-widget-ring, #44657f);
+	outline: 3px solid var(--cinatra-widget-ring-halo, #c7d1d9);
 	outline-offset: 0;
 }
 
@@ -84,55 +88,45 @@
 	display: none;
 }
 
-#cw-fallback-error .cw-fe-header {
+#cw-fallback-error .cw-fe-row {
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
 	gap: 6px;
-	margin: 0 0 2px;
 }
 
-#cw-fallback-error .cw-fe-title {
-	font-weight: 500;
-	margin: 0;
-}
-
-#cw-fallback-error .cw-fe-close {
-	background: none;
-	border: none;
-	cursor: pointer;
-	width: 28px;
-	height: 28px;
-	padding: 0;
-	border-radius: 18px;
-	font-size: 20px;
-	line-height: 1;
-	color: var(--cinatra-widget-foreground, CanvasText);
-	display: flex;
-	align-items: center;
-	justify-content: center;
+#cw-fallback-error .cw-fe-icon {
+	width: 14px;
+	height: 14px;
 	flex-shrink: 0;
-}
-
-#cw-fallback-error .cw-fe-close:hover {
-	background-color: var(--cinatra-widget-hover, ButtonFace);
-	color: var(--cinatra-widget-hover-foreground, ButtonText);
-}
-
-#cw-fallback-error .cw-fe-close:focus-visible {
-	outline: 3px solid var(--cinatra-widget-ring, #44657f);
-	outline-offset: 0;
+	color: var(--cinatra-widget-muted-foreground, CanvasText);
 }
 
 #cw-fallback-error .cw-fe-msg {
 	margin: 0;
-	color: var(--cinatra-widget-muted-foreground, CanvasText);
-	font-size: 13px;
+	font-weight: 500;
+}
+
+#cw-fallback-error .cw-fe-close {
+	background: none;
+	border: 0;
+	padding: 0;
+	cursor: pointer;
+	color: currentColor;
+	opacity: .55;
+	display: inline-grid;
+	place-items: center;
+	margin-left: auto;
+}
+
+#cw-fallback-error .cw-fe-close:focus-visible {
+	opacity: 1;
+	outline: 1px solid var(--cinatra-widget-ring, #44657f);
+	outline-offset: 0;
 }
 
 @media (prefers-color-scheme: dark) {
 	#cw-fallback-btn {
-		background-color: var(--cinatra-widget-dark-launcher, #171717);
+		background-color: var(--cinatra-widget-dark-frame, #0a0a0a);
 		color: var(--cinatra-widget-dark-logo, #fafafa);
 		border-color: var(--cinatra-widget-dark-launcher-border, #2e2e2e);
 	}
@@ -142,7 +136,8 @@
 	}
 
 	#cw-fallback-btn:focus-visible {
-		outline-color: var(--cinatra-widget-dark-ring, #8fb0cc);
+		border-color: var(--cinatra-widget-dark-ring, #8fb0cc);
+		outline-color: var(--cinatra-widget-dark-ring-halo, #3b454d);
 	}
 
 	#cw-fallback-error {
@@ -151,20 +146,11 @@
 		border-color: var(--cinatra-widget-dark-border, #2e2e2e);
 	}
 
-	#cw-fallback-error .cw-fe-close {
-		color: var(--cinatra-widget-dark-foreground, #fafafa);
-	}
-
-	#cw-fallback-error .cw-fe-close:hover {
-		background-color: var(--cinatra-widget-dark-hover, #262626);
-		color: var(--cinatra-widget-dark-hover-foreground, #fafafa);
+	#cw-fallback-error .cw-fe-icon {
+		color: var(--cinatra-widget-dark-muted-foreground, #a1a1a1);
 	}
 
 	#cw-fallback-error .cw-fe-close:focus-visible {
 		outline-color: var(--cinatra-widget-dark-ring, #8fb0cc);
-	}
-
-	#cw-fallback-error .cw-fe-msg {
-		color: var(--cinatra-widget-dark-muted-foreground, #a1a1a1);
 	}
 }

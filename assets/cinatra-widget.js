@@ -505,28 +505,32 @@
   //
   // PRIMITIVES: each part of the chrome that is a primitive of the default
   // theme takes the values of that primitive (gate 0f):
-  //   - the launcher is the outline icon Button: 32px, a 1px border, no
-  //     shadow. The round shape is new: the theme has no floating action
-  //     button;
+  //   - the launcher is the outline icon Button: 32px, a 1px border, the
+  //     background colour (the frame role), no shadow. The round shape is
+  //     new: the theme has no floating action button;
   //   - the panel is the Popover surface: the 2xl radius (18px) and the large
-  //     shadow. Its edge takes the one border role of the widget theme;
-  //   - the close control is the ghost icon Button, size icon-sm (28px): the
-  //     foreground at rest, the hover ground and ink on hover;
-  //   - each focus ring is a 3px outline in the ring role of the widget
-  //     theme. The application draws its focus as an edge in the ring colour
-  //     and a 3px halo of the ring at 30%; the ring at 30% does not read on
-  //     the card, so the chrome takes the ring at full strength.
+  //     shadow. Its edge is the Popover ring, the foreground at 5% (the edge
+  //     role), drawn as an opaque 1px border; every other edge keeps the
+  //     border role;
+  //   - the close control is the ghost icon Button, size icon-sm (28px, a 1px
+  //     transparent border): the foreground at rest, the hover ground and ink
+  //     on hover. Its glyph is the X of the Toast close: an inline SVG, 13px,
+  //     in currentColor;
+  //   - the focus of the launcher and the close control is the focus of Input
+  //     and Button: a border in the ring colour (the ring role) and a 3px halo
+  //     of the ring at 30% (the ring-halo role), drawn as the outline.
   // The header and the frame are parts of the widget, not primitives.
   //
   // COLOURS: each theme colour is a custom property of the widget theme
   // (`--cinatra-widget-*`). The colour literals of this script are the stock
-  // dark values of the dark rule (see DARK HOST PAGE), the stock neutral ring
-  // (#44657f) as the fallback of the ring role in each focus ring, and the
-  // black of the panel shadow (two layers of `rgba(0,0,0,0.1)`). The shadow
-  // literals are the only colour literals that are not a theme value. The
-  // ring has a literal fallback because a system colour gives no ring that
-  // reads on its ground, and an instance released before the ring role sends
-  // none: the focus ring then keeps the ring of the default theme.
+  // dark values of the dark rule (see DARK HOST PAGE), the stock neutral
+  // light values of the three optional roles (ring #44657f, ring-halo
+  // #c7d1d9, edge #f3f3f3) as their fallbacks, and the black of the panel
+  // shadow (two layers of `rgba(0,0,0,0.1)`). The shadow literals are the
+  // only colour literals that are not a theme value. The optional roles have
+  // a literal fallback because a system colour gives no ring or edge that
+  // reads on its ground, and an instance released before these roles sends
+  // none: the chrome then keeps the values of the default theme.
   //
   // The CMS server reads the theme of the instance and prints the properties
   // on the host element; a custom property inherits into the shadow tree
@@ -561,7 +565,7 @@
     '.cw-circle {',
     '  position: fixed; bottom: 66px; right: 36px;',
     '  width: 32px; height: 32px; border-radius: 9999px;',
-    '  background-color: var(--cinatra-widget-launcher, ButtonFace);',
+    '  background-color: var(--cinatra-widget-frame, ButtonFace);',
     '  color: var(--cinatra-widget-logo, ButtonText);',
     '  border: 1px solid var(--cinatra-widget-launcher-border, ButtonBorder); cursor: pointer;',
     '  display: flex; align-items: center; justify-content: center;',
@@ -569,7 +573,7 @@
     '  touch-action: none;',
     '}',
     '.cw-circle:hover { background-color: var(--cinatra-widget-hover, ButtonFace); }',
-    '.cw-circle:focus-visible { outline: 3px solid var(--cinatra-widget-ring, #44657f); outline-offset: 0; }',
+    '.cw-circle:focus-visible { border-color: var(--cinatra-widget-ring, #44657f); outline: 3px solid var(--cinatra-widget-ring-halo, #c7d1d9); outline-offset: 0; }',
 
     /* Expanded widget: position:fixed container. */
     '.cw-widget {',
@@ -590,7 +594,7 @@
     '  position: absolute; top: 0; left: 0; right: 0; bottom: 0;',
     '  box-sizing: border-box;',
     '  background-color: var(--cinatra-widget-surface, Canvas); color: var(--cinatra-widget-foreground, CanvasText);',
-    '  border: 1px solid var(--cinatra-widget-border, ButtonBorder); border-radius: 18px;',
+    '  border: 1px solid var(--cinatra-widget-edge, #f3f3f3); border-radius: 18px;',
     '  box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1), 0 4px 6px -4px rgba(0,0,0,0.1);',
     '  display: flex; flex-direction: column; overflow: hidden;',
     '  z-index: 1;',
@@ -606,13 +610,13 @@
     '.cw-header-left { display: flex; align-items: center; gap: 4.6px; color: var(--cinatra-widget-logo, CanvasText); }',
     '.cw-wordmark { display: block; color: var(--cinatra-widget-foreground, CanvasText); }',
     '.cw-close {',
-    '  background: none; border: none; cursor: pointer;',
+    '  background: none; border: 1px solid transparent; box-sizing: border-box; cursor: pointer;',
     '  width: 28px; height: 28px; padding: 0; border-radius: 18px;',
-    '  font-size: 20px; line-height: 1; color: var(--cinatra-widget-foreground, CanvasText);',
+    '  color: var(--cinatra-widget-foreground, CanvasText);',
     '  display: flex; align-items: center; justify-content: center; flex-shrink: 0;',
     '}',
     '.cw-close:hover { background-color: var(--cinatra-widget-hover, ButtonFace); color: var(--cinatra-widget-hover-foreground, ButtonText); }',
-    '.cw-close:focus-visible { outline: 3px solid var(--cinatra-widget-ring, #44657f); outline-offset: 0; }',
+    '.cw-close:focus-visible { border-color: var(--cinatra-widget-ring, #44657f); outline: 3px solid var(--cinatra-widget-ring-halo, #c7d1d9); outline-offset: 0; }',
 
     /* Conversation body: the sandboxed embed iframe fills the panel body. */
     '.cw-frame-host { flex: 1; min-height: 0; display: flex; }',
@@ -645,10 +649,11 @@
     '    --cinatra-widget-hover: var(--cinatra-widget-dark-hover, #262626);',
     '    --cinatra-widget-hover-foreground: var(--cinatra-widget-dark-hover-foreground, #fafafa);',
     '    --cinatra-widget-frame: var(--cinatra-widget-dark-frame, #0a0a0a);',
-    '    --cinatra-widget-launcher: var(--cinatra-widget-dark-launcher, #171717);',
     '    --cinatra-widget-launcher-border: var(--cinatra-widget-dark-launcher-border, #2e2e2e);',
     '    --cinatra-widget-logo: var(--cinatra-widget-dark-logo, #fafafa);',
     '    --cinatra-widget-ring: var(--cinatra-widget-dark-ring, #8fb0cc);',
+    '    --cinatra-widget-ring-halo: var(--cinatra-widget-dark-ring-halo, #3b454d);',
+    '    --cinatra-widget-edge: var(--cinatra-widget-dark-edge, #222222);',
     '  }',
     '}',
   ].join('\n');
@@ -689,6 +694,20 @@
   function makeLogoSvg() {
     var svg = mkSvg(14, 14, LOGO_VIEWBOX);
     svg.appendChild(mkEl('path', { d: LOGO_MARK, fill: LOGO_COLOR, 'fill-rule': 'evenodd' }));
+    return svg;
+  }
+
+  // The close glyph is the X of the Toast close: 13px, a 2.4 stroke with round
+  // caps, in currentColor.
+  function makeCloseSvg() {
+    var svg = mkSvg(13, 13, '0 0 24 24');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2.4');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+    svg.appendChild(mkEl('path', { d: 'M18 6 6 18' }));
+    svg.appendChild(mkEl('path', { d: 'm6 6 12 12' }));
     return svg;
   }
 
@@ -786,7 +805,7 @@
   closeBtn.className = 'cw-close';
   closeBtn.type = 'button';
   closeBtn.setAttribute('aria-label', 'Close');
-  closeBtn.textContent = '×';
+  closeBtn.appendChild(makeCloseSvg());
   panelHeader.appendChild(closeBtn);
 
   // Visually-hidden aria-live region: mirrors iframe a11y uplinks (textContent).
