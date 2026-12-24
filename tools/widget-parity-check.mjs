@@ -603,6 +603,7 @@ const PRIMITIVE_PARTS = [
     "background-color": "var(--cinatra-widget-surface,Canvas)",
   }, []],
   ["fallback notice (Toast)", fallbackRules, "#cw-fallback-error", {
+    "box-sizing": "border-box", width: "280px",
     "border-radius": "18px", border: "1px solid var(--cinatra-widget-border,ButtonBorder)", padding: "16px",
     "box-shadow": "0 4px 12px rgba(0,0,0,0.1)", "background-color": "var(--cinatra-widget-surface,Canvas)",
     font: "13px/19.5px Geist,system-ui,sans-serif",
