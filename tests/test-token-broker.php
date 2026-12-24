@@ -348,6 +348,12 @@ check('an empty dark rule keeps the light values; a dark rule with a brace refus
     cinatra_parse_widget_theme($theme_head_2 . ':root{' . implode(';', $theme_decls) . "}\n"
         . "@media (prefers-color-scheme: dark){:root{}}\n") === $parsed
     && cinatra_parse_widget_theme(str_replace('}}', '}x{}}', $theme_good_2)) === []);
+check('a line end inside the dark rule refuses the whole body, the light values too',
+    cinatra_parse_widget_theme($theme_head_2 . ':root{' . implode(';', $theme_decls) . "}\n"
+        . '@media (prefers-color-scheme: dark){:root{' . implode(";\n", $theme_dark_decls) . "}}\n") === []
+    && cinatra_parse_widget_theme($theme_head_2 . ':root{' . implode(';', $theme_decls) . "}\n"
+        . '@media (prefers-color-scheme: dark){:root{' . implode(";\r", $theme_dark_decls) . "}}\n") === []
+    && cinatra_parse_widget_theme(str_replace('dark){:root{', "dark){:root{\n", $theme_good_2)) === []);
 check('format 2 without the dark rule, and format 1 with it, are refused',
     cinatra_parse_widget_theme($theme_head_2 . ':root{' . implode(';', $theme_decls) . "}\n") === []
     && cinatra_parse_widget_theme($theme_good . $theme_dark_rule) === []);
