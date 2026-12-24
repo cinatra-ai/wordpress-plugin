@@ -2478,10 +2478,11 @@ add_action( 'add_option_cinatra_instance_id', 'cinatra_on_instance_identity_adde
 // shows the stock dark values.
 //
 // THE OPTIONAL ROLES. The instance adds the ring, the ring halo, the panel
-// edge and the halo over the header in format 2
+// edge, the halo and the hover over the header in format 2
 // (cinatra_widget_theme_optional_roles()). An instance released before them
-// sends none, and the theme still applies. The focus and the panel edge then
-// show the stock neutral values of the style sheet and the script.
+// sends none, and the theme still applies. The focus, the header hover and
+// the panel edge then show the stock neutral values of the style sheet and
+// the script.
 // ---------------------------------------------------------------------------
 
 /**
@@ -2519,6 +2520,7 @@ function cinatra_widget_theme_optional_roles(): array {
 		'--cinatra-widget-ring-halo',
 		'--cinatra-widget-edge',
 		'--cinatra-widget-ring-halo-header',
+		'--cinatra-widget-hover-header',
 	);
 }
 

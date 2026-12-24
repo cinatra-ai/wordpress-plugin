@@ -513,8 +513,10 @@
   //     role), drawn as an opaque 1px border; every other edge keeps the
   //     border role;
   //   - the close control is the ghost icon Button, size icon-sm (28px, a 1px
-  //     transparent border): the foreground at rest, the hover ground and ink
-  //     on hover. Its glyph is the X of the Toast close: an inline SVG, 13px,
+  //     transparent border): the foreground at rest. On hover it takes the
+  //     hover ink on the hover-header role: the header ground equals the
+  //     ghost hover ground, so the close hovers as the secondary Button on a
+  //     muted ground (the ground mixed with 5% foreground). Its glyph is the X of the Toast close: an inline SVG, 13px,
   //     in currentColor;
   //   - the focus of the launcher and the close control is the focus of Input
   //     and Button: a border in the ring colour (the ring role) and a 3px halo
@@ -527,7 +529,8 @@
   // (`--cinatra-widget-*`). The colour literals of this script are the stock
   // dark values of the dark rule (see DARK HOST PAGE), the stock neutral
   // light values of the optional roles (ring #44657f, ring-halo #c7d1d9,
-  // edge #f3f3f3, ring-halo-header #c0cad2) as their fallbacks, and the black of the panel
+  // edge #f3f3f3, ring-halo-header #c0cad2, hover-header #e7e7e7) as their
+  // fallbacks, and the black of the panel
   // shadow (two layers of `rgba(0,0,0,0.1)`). The shadow literals are the
   // only colour literals that are not a theme value. The optional roles have
   // a literal fallback because a system colour gives no ring or edge that
@@ -617,7 +620,7 @@
     '  color: var(--cinatra-widget-foreground, CanvasText);',
     '  display: flex; align-items: center; justify-content: center; flex-shrink: 0;',
     '}',
-    '.cw-close:hover { background-color: var(--cinatra-widget-hover, ButtonFace); color: var(--cinatra-widget-hover-foreground, ButtonText); }',
+    '.cw-close:hover { background-color: var(--cinatra-widget-hover-header, #e7e7e7); color: var(--cinatra-widget-hover-foreground, ButtonText); }',
     '.cw-close:focus-visible { border-color: var(--cinatra-widget-ring, #44657f); outline: 3px solid var(--cinatra-widget-ring-halo-header, #c0cad2); outline-offset: 0; }',
 
     /* Conversation body: the sandboxed embed iframe fills the panel body. */
@@ -657,6 +660,7 @@
     '    --cinatra-widget-ring-halo: var(--cinatra-widget-dark-ring-halo, #3b454d);',
     '    --cinatra-widget-edge: var(--cinatra-widget-dark-edge, #222222);',
     '    --cinatra-widget-ring-halo-header: var(--cinatra-widget-dark-ring-halo-header, #464f58);',
+    '    --cinatra-widget-hover-header: var(--cinatra-widget-dark-hover-header, #2f2f2f);',
     '  }',
     '}',
   ].join('\n');
