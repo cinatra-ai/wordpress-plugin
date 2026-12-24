@@ -444,6 +444,13 @@ assert(
 // `box-shadow`, and it is allowed in that property only. Outside the style
 // sheet, script code sets no colour through `.style` and holds no colour
 // function or hex colour at all.
+// One theme reference has a literal fallback: the ring role, in an outline
+// only, falls back to the stock neutral ring (STOCK_RING). A system colour has
+// no ring that reads on its ground, and an instance released before the ring
+// role sends none, so the focus ring keeps the ring of the default theme.
+const STOCK_RING = "#44657f";
+const STOCK_DARK_RING = "#8fb0cc";
+const RING_REF = `var(--cinatra-widget-ring, ${STOCK_RING})`;
 const THEME_REF_RE = /var\(--cinatra-widget-[a-z-]+, (?:Canvas|CanvasText|ButtonFace|ButtonText|ButtonBorder)\)/g;
 const COLOUR_PROPS = new Set([
   "color", "background", "background-color", "background-image", "border", "border-top", "border-right",
@@ -473,7 +480,10 @@ for (const ruleBody of chromeCss.match(/\{[^}]*\}/g) || []) {
     if (prop === "box-shadow") {
       if (!value.split(/,(?![^(]*\))/).every((layer) => SHADOW_VALUE_RE.test(layer.trim()))) badColourDecls.push(decl.trim());
     } else if (COLOUR_PROPS.has(prop)) {
-      const rest = value.replace(THEME_REF_RE, () => { themeRefs++; return ""; });
+      const ringFree = prop === "outline" || prop === "outline-color"
+        ? value.split(RING_REF).join(" ")
+        : value;
+      const rest = ringFree.replace(THEME_REF_RE, () => { themeRefs++; return ""; });
       const restTokens = rest.trim().split(/\s+/).filter(Boolean);
       if (prop === "background" ? rest.trim() !== "none" : !restTokens.every((t) => /^(?:none|solid|0|\d+(?:\.\d+)?px)$/.test(t))) {
         badColourDecls.push(decl.trim());
@@ -557,7 +567,10 @@ assert(
 //     the toast shadow;
 //   - both close controls: ONE ghost icon Button (icon-sm, 28px): the
 //     foreground at rest, the hover ground and ink, and a 3px focus ring.
-// Each focus ring takes the border role: the widget theme has no ring role.
+// Each focus ring (the launcher, the fallback button, both close controls) is
+// a 3px outline in the ring role of the widget theme, with the stock neutral
+// ring as the fallback; in dark, the dark ring with the stock dark ring. No
+// focus ring reads the border role.
 const normCss = (v) => v.replace(/\s+/g, " ").replace(/\(\s*/g, "(").replace(/\s*\)/g, ")")
   .replace(/\s*,\s*/g, ",").replace(/(^|[\s,(])\.(\d)/g, "$10.$2").trim();
 function rulesOf(css) {
@@ -577,7 +590,7 @@ function rulesOf(css) {
 const chromeRules = rulesOf(chromeCss);
 const fallbackRules = rulesOf(fallbackLightCss);
 const fallbackDarkRules = rulesOf(fallbackDarkCss);
-const RING = { outline: "3px solid var(--cinatra-widget-border,ButtonBorder)", "outline-offset": "0" };
+const RING = { outline: `3px solid var(--cinatra-widget-ring,${STOCK_RING})`, "outline-offset": "0" };
 const GHOST_ICON = {
   width: "28px", height: "28px", padding: "0", border: "none", "border-radius": "18px", background: "none",
   color: "var(--cinatra-widget-foreground,CanvasText)", "font-size": "20px", "line-height": "1",
@@ -634,11 +647,26 @@ const stockDark = new Map(darkDecls.map((d) => d.match(/^(--cinatra-widget-[a-z-
 const DARK_PROP = { border: "border-color", outline: "outline-color", background: "background-color" };
 for (const [sel, decls] of fallbackRules) {
   for (const [prop, value] of decls) {
-    for (const m of value.matchAll(/var\((--cinatra-widget-([a-z-]+)),[A-Za-z]+\)/g)) {
+    for (const m of value.matchAll(/var\((--cinatra-widget-([a-z-]+)),(?:[A-Za-z]+|#[0-9a-f]{6})\)/g)) {
       const darkProp = DARK_PROP[prop] || prop;
       const want = `var(--cinatra-widget-dark-${m[2]},${stockDark.get(m[1]) || "?"})`;
       const got = (fallbackDarkRules.get(sel) || new Map()).get(darkProp);
       if (got !== want) primitiveMisses.push(`fallback dark rule: \`${sel}\` ${darkProp} is \`${got}\`, want \`${want}\``);
+    }
+  }
+}
+// The ring: the dark rule of the script gives the stock dark ring, and no
+// focus ring of either sheet reads the border role (light or dark).
+if (stockDark.get("--cinatra-widget-ring") !== STOCK_DARK_RING) {
+  primitiveMisses.push(`dark rule: the ring falls back to \`${stockDark.get("--cinatra-widget-ring")}\`, the stock dark ring is \`${STOCK_DARK_RING}\``);
+}
+for (const [label, rules] of [["chrome", chromeRules], ["fallback", fallbackRules], ["fallback dark", fallbackDarkRules]]) {
+  for (const [sel, decls] of rules) {
+    if (!sel.includes(":focus-visible")) continue;
+    for (const [prop, value] of decls) {
+      if (prop.startsWith("outline") && /--cinatra-widget-(?:dark-)?border/.test(value)) {
+        primitiveMisses.push(`${label}: \`${sel}\` ${prop} reads the border role, the focus ring takes the ring role`);
+      }
     }
   }
 }

@@ -365,6 +365,44 @@ check('a version this plugin does not know is refused',
     cinatra_parse_widget_theme(str_replace('format=2', 'format=3', $theme_good_2)) === []);
 check('the format 2 body is under the size bound', strlen($theme_good_2) <= CINATRA_WIDGET_THEME_MAX_BYTES);
 
+echo "Test: the ring role is optional: the parser takes it when it is there, and keeps the theme when it is not\n";
+check('the ring is the one optional role, and its dark name has the dark prefix',
+    cinatra_widget_theme_optional_roles() === ['--cinatra-widget-ring']
+    && cinatra_widget_theme_optional_dark_roles() === ['--cinatra-widget-dark-ring']
+    && !in_array('--cinatra-widget-ring', $theme_roles, true));
+$theme_good_ring = $theme_head_2 . ':root{' . implode(';', $theme_decls) . ";--cinatra-widget-ring:#44657f}\n"
+    . '@media (prefers-color-scheme: dark){:root{' . implode(';', $theme_dark_decls) . ";--cinatra-widget-ring:#8fb0cc}}\n";
+$parsed_ring = cinatra_parse_widget_theme($theme_good_ring);
+check('a format 2 body with the ring gives the eleven light roles, the ring, the eleven dark roles and the dark ring',
+    array_keys($parsed_ring) === array_merge($theme_roles, ['--cinatra-widget-ring'], $theme_dark_roles, ['--cinatra-widget-dark-ring'])
+    && $parsed_ring['--cinatra-widget-ring'] === '#44657f'
+    && $parsed_ring['--cinatra-widget-dark-ring'] === '#8fb0cc');
+check('an older instance (format 2 without the ring) keeps the light and the dark values, without a ring',
+    $parsed_2 !== [] && count($parsed_2) === 22
+    && !array_key_exists('--cinatra-widget-ring', $parsed_2)
+    && !array_key_exists('--cinatra-widget-dark-ring', $parsed_2));
+check('an older instance (format 1) keeps the light values, without a ring',
+    count($parsed) === 11 && !array_key_exists('--cinatra-widget-ring', $parsed));
+check('format 1 with a ring takes the ring too',
+    cinatra_parse_widget_theme($theme_head . ':root{' . implode(';', $theme_decls) . ";--cinatra-widget-ring:#44657f}\n")
+        === array_merge($parsed, ['--cinatra-widget-ring' => '#44657f']));
+check('the ring in one mode only: that mode has it, the other mode has its values without it',
+    cinatra_parse_widget_theme(str_replace(';--cinatra-widget-ring:#8fb0cc}}', '}}', $theme_good_ring))
+        === array_merge($parsed, ['--cinatra-widget-ring' => '#44657f'], array_slice($parsed_2, 11))
+    && cinatra_parse_widget_theme(str_replace(";--cinatra-widget-ring:#44657f}\n", "}\n", $theme_good_ring))
+        === array_merge($parsed_2, ['--cinatra-widget-dark-ring' => '#8fb0cc']));
+check('the ring alone is not a theme: a rule without the required roles is refused',
+    cinatra_parse_widget_theme($theme_head . ":root{--cinatra-widget-ring:#44657f}\n") === []);
+check('the ring twice in the light rule refuses the body; twice in the dark rule drops the dark values',
+    cinatra_parse_widget_theme(str_replace(";--cinatra-widget-ring:#44657f}\n", ";--cinatra-widget-ring:#44657f;--cinatra-widget-ring:#000000}\n", $theme_good_ring)) === []
+    && cinatra_parse_widget_theme(str_replace(';--cinatra-widget-ring:#8fb0cc}}', ';--cinatra-widget-ring:#8fb0cc;--cinatra-widget-ring:#000000}}', $theme_good_ring))
+        === array_merge($parsed, ['--cinatra-widget-ring' => '#44657f']));
+check('a ring that is not #rrggbb is held to the grammar like every role',
+    cinatra_parse_widget_theme(str_replace('ring:#44657f', 'ring:red', $theme_good_ring)) === []
+    && cinatra_parse_widget_theme(str_replace('ring:#8fb0cc', 'ring:red', $theme_good_ring))
+        === array_merge($parsed, ['--cinatra-widget-ring' => '#44657f']));
+check('the format 2 body with the ring is under the size bound', strlen($theme_good_ring) <= CINATRA_WIDGET_THEME_MAX_BYTES);
+
 echo "Test: the server reads the theme with a GET that carries no credential and follows no redirect\n";
 reset_fixture();
 $GLOBALS['cinatra_test']['remote_post'] = ['response' => ['code' => 200], 'body' => $theme_good];
@@ -412,6 +450,39 @@ check('one inline rule with the eleven light roles, then the eleven dark roles',
     && preg_match('/^#cinatra-root,#cw-fallback-btn,#cw-fallback-error\{(?:--cinatra-widget-[a-z-]+:#[0-9a-f]{6};){11}(?:--cinatra-widget-dark-[a-z-]+:#[0-9a-f]{6};?){11}\}$/', $theme_inline_2[0]) === 1
     && strpos($theme_inline_2[0], '--cinatra-widget-dark-surface:#202020') !== false
     && strpos($theme_inline_2[0], '@media') === false);
+
+echo "Test: the ring role is printed when the instance sends it, and left out when it does not\n";
+reset_fixture();
+$GLOBALS['cinatra_test']['remote_post'] = ['response' => ['code' => 200], 'body' => $theme_good_ring];
+check('the read gives the map with the ring', cinatra_widget_theme() === $parsed_ring);
+cinatra_enqueue_widget();
+$theme_inline_ring = $GLOBALS['cinatra_test']['inline_styles']['cinatra-fallback'] ?? [];
+check('one inline rule: the eleven light roles, the ring, the eleven dark roles, the dark ring',
+    count($theme_inline_ring) === 1
+    && preg_match('/^#cinatra-root,#cw-fallback-btn,#cw-fallback-error\{(?:--cinatra-widget-[a-z-]+:#[0-9a-f]{6};){11}--cinatra-widget-ring:#44657f;(?:--cinatra-widget-dark-[a-z-]+:#[0-9a-f]{6};){11}--cinatra-widget-dark-ring:#8fb0cc\}$/', $theme_inline_ring[0]) === 1);
+check('an older instance without the ring: the theme is printed whole, with no ring name',
+    strpos($theme_inline_2[0], '#cinatra-root,') === 0 && strpos($theme_inline_2[0], '-ring') === false
+    && strpos($theme_inline[0], '#cinatra-root,') === 0 && strpos($theme_inline[0], '-ring') === false);
+$theme_ring_key = '';
+foreach ($GLOBALS['cinatra_test']['transients'] as $theme_key => $theme_value) {
+    if (strpos($theme_key, 'cinatra_widget_theme_') === 0) {
+        $theme_ring_key = $theme_key;
+    }
+}
+$GLOBALS['cinatra_test']['transients'][$theme_ring_key] = array_merge($parsed_ring, ['--cinatra-widget-ring' => 'red;}</style>']);
+$theme_css_badring = cinatra_widget_theme_css();
+check('a cached ring that is not a colour: the ring is left out, the light and the dark values stay',
+    strpos($theme_css_badring, '#cinatra-root,') === 0
+    && strpos($theme_css_badring, '--cinatra-widget-ring:') === false
+    && strpos($theme_css_badring, '</style>') === false
+    && strpos($theme_css_badring, '--cinatra-widget-dark-surface:#202020') !== false
+    && strpos($theme_css_badring, '--cinatra-widget-dark-ring:#8fb0cc') !== false);
+$theme_ring_nodark = $parsed_ring;
+unset($theme_ring_nodark['--cinatra-widget-dark-logo']);
+$GLOBALS['cinatra_test']['transients'][$theme_ring_key] = $theme_ring_nodark;
+check('a cached map without one dark role: no dark value is printed, the dark ring neither',
+    strpos(cinatra_widget_theme_css(), '-dark-') === false
+    && strpos(cinatra_widget_theme_css(), '--cinatra-widget-ring:#44657f') !== false);
 
 echo "Test: a failed read prints nothing and is not repeated on the next page\n";
 foreach ([
@@ -486,10 +557,21 @@ if (preg_match('/@media \(prefers-color-scheme: dark\) \{((?:[^{}]*\{[^{}]*\})+)
     $theme_dark_block = $theme_dark_m[0];
 }
 $theme_light_code = str_replace($theme_dark_block, '', (string) $theme_css_code);
+// The one literal outside the dark rule that is a theme value: the stock
+// neutral ring, as the fallback of the ring role in each focus ring.
+$theme_ring_ref = 'var(--cinatra-widget-ring, #44657f)';
+check('each focus ring of the fallback chrome is 3px in the ring role, with the stock neutral ring as fallback',
+    substr_count($theme_light_code, "outline: 3px solid " . $theme_ring_ref . ";") === 2
+    && strpos($theme_light_code, "#cw-fallback-btn:focus-visible {\n\toutline: 3px solid " . $theme_ring_ref . ";") !== false
+    && strpos($theme_light_code, "#cw-fallback-error .cw-fe-close:focus-visible {\n\toutline: 3px solid " . $theme_ring_ref . ";") !== false
+    && preg_match('/outline[a-z-]*: [^;]*--cinatra-widget-(?:dark-)?border/', (string) $theme_css_code) === 0);
+check('in dark each focus ring of the fallback chrome reads the dark ring, with the stock neutral dark ring as fallback',
+    substr_count($theme_dark_block, 'outline-color: var(--cinatra-widget-dark-ring, #8fb0cc);') === 2);
+$theme_light_code_noring = str_replace($theme_ring_ref, '', $theme_light_code);
 check('the fallback style sheet has no hex colour outside its one dark rule',
     $theme_dark_block !== ''
     && substr_count((string) $theme_css_code, '@media') === 1
-    && preg_match('/#[0-9a-fA-F]{3,8}\b/', $theme_light_code) === 0);
+    && preg_match('/#[0-9a-fA-F]{3,8}\b/', $theme_light_code_noring) === 0);
 $theme_widget_js = (string) file_get_contents(__DIR__ . '/../assets/cinatra-widget.js');
 preg_match_all('/(--cinatra-widget-[a-z-]+): var\(--cinatra-widget-dark-([a-z-]+), (#[0-9a-f]{6})\)/', $theme_widget_js, $theme_js_dark, PREG_SET_ORDER);
 $theme_stock_dark = [];
@@ -497,7 +579,8 @@ foreach ($theme_js_dark as $theme_js_m) {
     $theme_stock_dark['--cinatra-widget-dark-' . $theme_js_m[2]] = $theme_js_m[3];
 }
 preg_match_all('/(?:background-color|color|border-color): ([^;]+);/', $theme_dark_block, $theme_fb_vals);
-$theme_fb_ok = count($theme_fb_vals[1]) >= 8 && count($theme_stock_dark) === 11;
+$theme_fb_ok = count($theme_fb_vals[1]) >= 8 && count($theme_stock_dark) === 12
+    && ($theme_stock_dark['--cinatra-widget-dark-ring'] ?? '') === '#8fb0cc';
 foreach ($theme_fb_vals[1] as $theme_fb_val) {
     if (preg_match('/^var\((--cinatra-widget-dark-[a-z-]+), (#[0-9a-f]{6})\)$/', $theme_fb_val, $theme_fb_m) !== 1
         || ($theme_stock_dark[$theme_fb_m[1]] ?? '') !== $theme_fb_m[2]) {
@@ -525,9 +608,9 @@ check('the notice close on hover takes the same roles as the header close on hov
 // The other literal of the style sheet is the black of the notice shadow
 // (the Toast shadow). It is not a theme value; no other colour literal may
 // appear. The fallback button has no shadow: it is the outline icon Button.
-preg_match_all('/#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\s*\(/i', $theme_light_code, $theme_light_lits);
+preg_match_all('/#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\s*\(/i', $theme_light_code_noring, $theme_light_lits);
 preg_match_all('/box-shadow: (?:-?[0-9.]+(?:px)? ){2,4}rgba\(0, 0, 0, 0?\.[0-9]+\);/', $theme_light_code, $theme_shadows);
-check('outside the dark rule the only colour literal is the black of the notice shadow',
+check('outside the dark rule the only colour literals are the black of the notice shadow and the stock ring',
     count($theme_shadows[0]) === 1 && count($theme_light_lits[0]) === 1);
 check('the fallback style sheet reads the widget theme with a system colour fallback',
     preg_match_all('/var\(--cinatra-widget-[a-z-]+, [A-Za-z]+\)/', $theme_light_code) >= 8);
