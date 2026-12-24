@@ -450,14 +450,21 @@ assert(
 // ground, and an instance released before these roles sends none, so the
 // chrome keeps the values of the default theme. Each may stand only in a
 // colour property.
-const STOCK_LIGHT = { ring: "#44657f", "ring-halo": "#c7d1d9", edge: "#f3f3f3" };
-const STOCK_DARK = { ring: "#8fb0cc", "ring-halo": "#3b454d", edge: "#222222" };
+const STOCK_LIGHT = { ring: "#44657f", "ring-halo": "#c7d1d9", edge: "#f3f3f3", "ring-halo-header": "#c0cad2" };
+const STOCK_DARK = { ring: "#8fb0cc", "ring-halo": "#3b454d", edge: "#222222", "ring-halo-header": "#464f58" };
 // The colour properties where each stock reference may stand.
-const STOCK_PROPS = { ring: ["border-color", "outline"], "ring-halo": ["outline", "outline-color"], edge: ["border", "border-color"] };
+const STOCK_PROPS = {
+  ring: ["border-color", "outline"], "ring-halo": ["outline", "outline-color"], edge: ["border", "border-color"],
+  "ring-halo-header": ["outline", "outline-color"],
+};
 const STOCK_REFS = Object.entries(STOCK_LIGHT).map(([role, hex]) => [`var(--cinatra-widget-${role}, ${hex})`, STOCK_PROPS[role]]);
 const STOCK_RING = STOCK_LIGHT.ring;
 const STOCK_HALO = STOCK_LIGHT["ring-halo"];
 const STOCK_EDGE = STOCK_LIGHT.edge;
+const STOCK_HALO_HEADER = STOCK_LIGHT["ring-halo-header"];
+// The outline Button draws its border over the background: in dark, white at
+// 10% over the dark background, not over the card.
+const STOCK_DARK_LAUNCHER_EDGE = "#232323";
 const THEME_REF_RE = /var\(--cinatra-widget-[a-z-]+, (?:Canvas|CanvasText|ButtonFace|ButtonText|ButtonBorder)\)/g;
 const COLOUR_PROPS = new Set([
   "color", "background", "background-color", "background-image", "border", "border-top", "border-right",
@@ -582,9 +589,12 @@ assert(
 // The focus of the launcher, the fallback button and the header close is the
 // focus of Input and Button: a border in the ring role and a 3px outline in
 // the ring-halo role, with the stock neutral values as fallback; in dark, the
-// dark roles with the stock dark values. The notice close, which has no
-// border, takes full opacity and a 1px outline in the ring role. No focus
-// rule reads the border role.
+// dark roles with the stock dark values. The header close sits on the header,
+// so its halo is the ring-halo-header role (the ring at 30% over the header).
+// The notice close, which has no border, takes full opacity and a 1px outline
+// in the ring role. No focus rule reads the border role. The notice message
+// wraps a long word (min-width 0, overflow-wrap anywhere) and the close never
+// shrinks, so the close stays in the box.
 const normCss = (v) => v.replace(/\s+/g, " ").replace(/\(\s*/g, "(").replace(/\s*\)/g, ")")
   .replace(/\s*,\s*/g, ",").replace(/(^|[\s,(])\.(\d)/g, "$10.$2").trim();
 function rulesOf(css) {
@@ -614,7 +624,12 @@ const GHOST_ICON = {
 };
 const TOAST_CLOSE = {
   background: "none", border: "0", padding: "0", color: "currentColor", opacity: "0.55",
-  display: "inline-grid", "place-items": "center", "margin-left": "auto",
+  display: "inline-grid", "place-items": "center", "margin-left": "auto", "flex-shrink": "0",
+};
+// The header close sits on the header ground: its halo is the ring at 30% over the header.
+const HEADER_CLOSE_FOCUS = {
+  "border-color": `var(--cinatra-widget-ring,${STOCK_RING})`,
+  outline: `3px solid var(--cinatra-widget-ring-halo-header,${STOCK_HALO_HEADER})`, "outline-offset": "0",
 };
 const TOAST_CLOSE_FOCUS = { opacity: "1", outline: `1px solid var(--cinatra-widget-ring,${STOCK_RING})`, "outline-offset": "0" };
 const GHOST_ICON_HOVER = {
@@ -645,12 +660,15 @@ const PRIMITIVE_PARTS = [
   }, []],
   ["header close", chromeRules, ".cw-close", GHOST_ICON, []],
   ["header close on hover", chromeRules, ".cw-close:hover", GHOST_ICON_HOVER, []],
-  ["header close focus ring", chromeRules, ".cw-close:focus-visible", RING, []],
+  ["header close focus ring", chromeRules, ".cw-close:focus-visible", HEADER_CLOSE_FOCUS, []],
   ["notice row", fallbackRules, "#cw-fallback-error .cw-fe-row", { display: "flex", "align-items": "center", gap: "6px" }, []],
   ["notice icon", fallbackRules, "#cw-fallback-error .cw-fe-icon", {
     width: "14px", height: "14px", "flex-shrink": "0", color: "var(--cinatra-widget-muted-foreground,CanvasText)",
   }, []],
-  ["notice message", fallbackRules, "#cw-fallback-error .cw-fe-msg", { margin: "0", "font-weight": "500" }, ["color"]],
+  // A long message (a URL) wraps inside the row and never pushes the close out of the box.
+  ["notice message", fallbackRules, "#cw-fallback-error .cw-fe-msg", {
+    margin: "0", "font-weight": "500", "min-width": "0", "overflow-wrap": "anywhere",
+  }, ["color"]],
   ["notice close (Toast close)", fallbackRules, "#cw-fallback-error .cw-fe-close", TOAST_CLOSE, ["width", "height", "border-radius"]],
   ["notice close focus", fallbackRules, "#cw-fallback-error .cw-fe-close:focus-visible", TOAST_CLOSE_FOCUS, []],
 ];
@@ -689,6 +707,9 @@ for (const [role, hex] of Object.entries(STOCK_DARK)) {
   if (stockDark.get(`--cinatra-widget-${role}`) !== hex) {
     primitiveMisses.push(`dark rule: ${role} falls back to \`${stockDark.get(`--cinatra-widget-${role}`)}\`, the stock dark value is \`${hex}\``);
   }
+}
+if (stockDark.get("--cinatra-widget-launcher-border") !== STOCK_DARK_LAUNCHER_EDGE) {
+  primitiveMisses.push(`dark rule: the launcher edge falls back to \`${stockDark.get("--cinatra-widget-launcher-border")}\`, the outline Button gives \`${STOCK_DARK_LAUNCHER_EDGE}\``);
 }
 if (fallbackRules.has("#cw-fallback-error .cw-fe-close:hover")) primitiveMisses.push("notice close: a hover rule, the Toast close has none");
 if (/--cinatra-widget-launcher[,)]/.test(chromeCssAll + fallbackCss)) primitiveMisses.push("the launcher role is read: the launcher takes the background colour (the frame role)");
