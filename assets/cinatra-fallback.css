@@ -5,6 +5,12 @@
  * instance and attaches with wp_add_inline_style. When the properties are
  * absent, the fallback is a CSS system colour, in matched pairs.
  *
+ * Dark host page: the rule at the end follows prefers-color-scheme, the same
+ * way the widget does. Each colour reads the dark value of the instance
+ * (`--cinatra-widget-dark-*`, widget theme format 2) and falls back to the
+ * stock dark value of the default neutral theme. These stock values are the
+ * only colour literals here; they are the values of the widget script.
+ *
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 /*
@@ -92,4 +98,34 @@
 	margin: 0;
 	color: var(--cinatra-widget-muted-foreground, CanvasText);
 	font-size: 13px;
+}
+
+@media (prefers-color-scheme: dark) {
+	#cw-fallback-btn {
+		background-color: var(--cinatra-widget-dark-launcher, #171717);
+		color: var(--cinatra-widget-dark-logo, #fafafa);
+		border-color: var(--cinatra-widget-dark-launcher-border, #2e2e2e);
+	}
+
+	#cw-fallback-btn:hover {
+		background-color: var(--cinatra-widget-dark-hover, #262626);
+	}
+
+	#cw-fallback-error {
+		background-color: var(--cinatra-widget-dark-surface, #171717);
+		color: var(--cinatra-widget-dark-foreground, #fafafa);
+		border-color: var(--cinatra-widget-dark-border, #2e2e2e);
+	}
+
+	#cw-fallback-error .cw-fe-close {
+		color: var(--cinatra-widget-dark-muted-foreground, #a1a1a1);
+	}
+
+	#cw-fallback-error .cw-fe-close:hover {
+		color: var(--cinatra-widget-dark-foreground, #fafafa);
+	}
+
+	#cw-fallback-error .cw-fe-msg {
+		color: var(--cinatra-widget-dark-muted-foreground, #a1a1a1);
+	}
 }

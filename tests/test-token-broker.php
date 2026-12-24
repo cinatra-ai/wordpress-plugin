@@ -325,7 +325,7 @@ check('a good format 2 body gives the eleven light roles and the eleven dark rol
 check('the light values of format 2 are the values of the light rule',
     array_intersect_key($parsed_2, $parsed) === $parsed);
 check('each dark value is under its dark name',
-    $parsed_2['--cinatra-widget-dark-surface'] === '#202020' && $parsed_2['--cinatra-widget-dark-logo'] === '#2a2a2a');
+    $parsed_2['--cinatra-widget-dark-surface'] === '#202020' && $parsed_2['--cinatra-widget-dark-logo'] === '#20202a');
 check('a dark rule without one role keeps the light values and drops every dark value',
     cinatra_parse_widget_theme($theme_head_2 . ':root{' . implode(';', $theme_decls) . "}\n"
         . '@media (prefers-color-scheme: dark){:root{' . implode(';', array_slice($theme_dark_decls, 1)) . "}}\n") === $parsed);

@@ -511,12 +511,16 @@
   // colour, in matched pairs (Canvas with CanvasText, ButtonFace with
   // ButtonText). The browser makes no request for the theme.
   //
-  // DARK HOST PAGE (cinatra#3967): the chrome follows the colour scheme that the
-  // browser reports to the host page (prefers-color-scheme). The instance serves
-  // its theme in light mode only, so when dark is preferred the rule at the end of this sheet sets the same properties on the
-  // two top-level boxes of the shadow tree to the dark values of the default
-  // theme (the stock shadcn neutral pack, `.dark`, composited to opaque the
-  // same way the instance composites its light values). A property declared on
+  // DARK HOST PAGE (cinatra#3967, cinatra#6718): the chrome follows the colour
+  // scheme that the browser reports to the host page (prefers-color-scheme).
+  // When dark is preferred, the rule at the end of this sheet sets the same
+  // properties on the two top-level boxes of the shadow tree to the dark values
+  // of the instance. The CMS server prints those as `--cinatra-widget-dark-*`
+  // on the host element (widget theme format 2), and they inherit into the
+  // shadow tree like the light ones. When the instance sends no dark value
+  // (format 1, or no theme), each role falls back to the dark value of the
+  // default theme (the stock shadcn neutral pack, `.dark`, composited to opaque
+  // the same way the instance composites its values). A property declared on
   // an element wins over the value it would inherit from the host element, so
   // no `!important` is needed. Only CSS switches the mode; the script sets no
   // colour and needs no matchMedia listener.
@@ -603,15 +607,21 @@
        which owns the ceremony. This CMS page renders no auth UI, no auth error,
        and no credential input of any kind. */
 
-    /* Dark host page: the dark values of the default theme (see COLOURS). */
+    /* Dark host page: the dark values of the instance, else of the default
+       theme (see COLOURS). */
     '@media (prefers-color-scheme: dark) {',
     '  .cw-circle, .cw-widget {',
-    '    --cinatra-widget-surface: #171717; --cinatra-widget-foreground: #fafafa;',
-    '    --cinatra-widget-border: #2e2e2e; --cinatra-widget-header: #262626;',
-    '    --cinatra-widget-muted-foreground: #a1a1a1; --cinatra-widget-hover: #262626;',
-    '    --cinatra-widget-hover-foreground: #fafafa; --cinatra-widget-frame: #0a0a0a;',
-    '    --cinatra-widget-launcher: #171717; --cinatra-widget-launcher-border: #2e2e2e;',
-    '    --cinatra-widget-logo: #fafafa;',
+    '    --cinatra-widget-surface: var(--cinatra-widget-dark-surface, #171717);',
+    '    --cinatra-widget-foreground: var(--cinatra-widget-dark-foreground, #fafafa);',
+    '    --cinatra-widget-border: var(--cinatra-widget-dark-border, #2e2e2e);',
+    '    --cinatra-widget-header: var(--cinatra-widget-dark-header, #262626);',
+    '    --cinatra-widget-muted-foreground: var(--cinatra-widget-dark-muted-foreground, #a1a1a1);',
+    '    --cinatra-widget-hover: var(--cinatra-widget-dark-hover, #262626);',
+    '    --cinatra-widget-hover-foreground: var(--cinatra-widget-dark-hover-foreground, #fafafa);',
+    '    --cinatra-widget-frame: var(--cinatra-widget-dark-frame, #0a0a0a);',
+    '    --cinatra-widget-launcher: var(--cinatra-widget-dark-launcher, #171717);',
+    '    --cinatra-widget-launcher-border: var(--cinatra-widget-dark-launcher-border, #2e2e2e);',
+    '    --cinatra-widget-logo: var(--cinatra-widget-dark-logo, #fafafa);',
     '  }',
     '}',
   ].join('\n');

@@ -30,11 +30,13 @@ define( 'CINATRA_CONTRACT_VERSION', 'v2' );
 // holds no colour of its own; the values come from the Cinatra instance. See
 // cinatra_widget_theme().
 define( 'CINATRA_WIDGET_THEME_PATH', '/embed/widget-theme.css' );
-define( 'CINATRA_WIDGET_THEME_FORMAT', 1 );
+// The format version this plugin asks for (`?format=`). It reads this one and
+// format 1, which an instance released before format 2 sends.
+define( 'CINATRA_WIDGET_THEME_FORMAT', 2 );
 // How long a read of the theme is kept, and how long a failed read is kept.
 define( 'CINATRA_WIDGET_THEME_TTL', 900 );
 define( 'CINATRA_WIDGET_THEME_MISS_TTL', 300 );
-// Upper bound on the theme file. The real file is under 600 bytes.
+// Upper bound on the theme file. The real file is under 1200 bytes.
 define( 'CINATRA_WIDGET_THEME_MAX_BYTES', 2048 );
 // Upper bound on stored webhook subscriptions (DoS / unbounded-option guard).
 define( 'CINATRA_MAX_WEBHOOK_SUBSCRIPTIONS', 50 );
@@ -2465,7 +2467,15 @@ add_action( 'add_option_cinatra_instance_id', 'cinatra_on_instance_identity_adde
 // `#rrggbb` again at print time reach the page, under names this file writes.
 //
 // When the read fails, nothing is printed. The style sheet and the widget
-// script then show CSS system colours.
+// script then show CSS system colours in light, and the stock dark values of
+// the default theme in dark.
+//
+// DARK (format 2). The instance adds the dark values of its theme. They are
+// printed under the dark names (cinatra_widget_theme_dark_roles()), on the
+// same elements. The style sheet and the widget script read them only when
+// the visitor prefers dark (prefers-color-scheme), so this server needs no
+// media query. With format 1 there is no dark value, and the dark chrome
+// shows the stock dark values.
 // ---------------------------------------------------------------------------
 
 /**
@@ -2490,49 +2500,98 @@ function cinatra_widget_theme_roles(): array {
 }
 
 /**
- * Parse the widget theme file of the instance.
+ * The names under which this plugin prints the dark values: each role of
+ * cinatra_widget_theme_roles() with the prefix `--cinatra-widget-dark-`, in
+ * the same order.
  *
- * The whole body must match one anchored grammar: one comment line with the
- * format version, then one `:root{...}` rule whose declarations are
- * `--cinatra-widget-<name>:#rrggbb`. A body of another version, a body with a
- * name twice, and a body with any other character give an empty map. A name
- * this plugin does not know is left out, so the instance can add a role. A
- * body without each role this plugin knows is refused: the theme applies whole
- * or not at all.
- *
- * @param string $body The response body.
- * @return array<string,string> Known property name => `#rrggbb`. Empty when the body is refused.
+ * @return string[] The property names.
  */
-function cinatra_parse_widget_theme( string $body ): array {
-	if ( '' === $body || strlen( $body ) > CINATRA_WIDGET_THEME_MAX_BYTES ) {
-		return array();
-	}
-	$declaration = '--cinatra-widget-[a-z-]{1,40}:#[0-9a-f]{6}';
-	$grammar     = '/\A\/\* cinatra-widget-theme format=(\d{1,3}) pack=[a-z0-9-]{1,32} mode=light \*\/\n'
-		. ':root\{(' . $declaration . '(?:;' . $declaration . '){0,31})\}\n\z/';
-	if ( 1 !== preg_match( $grammar, $body, $match ) ) {
-		return array();
-	}
-	if ( CINATRA_WIDGET_THEME_FORMAT !== (int) $match[1] ) {
-		return array();
-	}
+function cinatra_widget_theme_dark_roles(): array {
+	return array_map(
+		static function ( string $role ): string {
+			return '--cinatra-widget-dark-' . substr( $role, strlen( '--cinatra-widget-' ) );
+		},
+		cinatra_widget_theme_roles()
+	);
+}
+
+/**
+ * Read the declarations of one rule of the widget theme.
+ *
+ * A name twice gives null (the body is refused). A name this plugin does not
+ * know is left out, so the instance can add a role. A rule without each role
+ * this plugin knows gives an empty map: the values of one mode apply whole or
+ * not at all, because a ground of the theme with an ink of the fallback (or
+ * the reverse) can be unreadable.
+ *
+ * @param string $declarations The text between the braces of the rule.
+ * @return array<string,string>|null Role => `#rrggbb`; empty when a role is absent; null when the rule is refused.
+ */
+function cinatra_parse_widget_theme_rule( string $declarations ): ?array {
 	$known  = cinatra_widget_theme_roles();
 	$seen   = array();
 	$values = array();
-	foreach ( explode( ';', $match[2] ) as $pair ) {
+	foreach ( explode( ';', $declarations ) as $pair ) {
 		list( $name, $hex ) = explode( ':', $pair, 2 );
 		if ( isset( $seen[ $name ] ) ) {
-			return array();
+			return null;
 		}
 		$seen[ $name ] = true;
 		if ( in_array( $name, $known, true ) ) {
 			$values[ $name ] = $hex;
 		}
 	}
-	// All roles or none: a ground of the theme with an ink of the system (or
-	// the reverse) can be unreadable.
-	if ( count( $values ) !== count( $known ) ) {
+	return count( $values ) === count( $known ) ? $values : array();
+}
+
+/**
+ * Parse the widget theme file of the instance.
+ *
+ * The whole body must match one anchored grammar, of format 1 or format 2:
+ *
+ *   format 1: one comment line, then one `:root{...}` rule with the light
+ *             values;
+ *   format 2: one comment line, the same light rule, then one
+ *             `@media (prefers-color-scheme: dark){:root{...}}` rule with the
+ *             dark values.
+ *
+ * Each declaration is `--cinatra-widget-<name>:#rrggbb`. A body of another
+ * version, a body with a name twice in one rule, and a body with any other
+ * character give an empty map. A light rule without each role this plugin
+ * knows refuses the body. A dark rule without each role gives the light
+ * values only, and the dark chrome then shows the stock dark values.
+ *
+ * @param string $body The response body.
+ * @return array<string,string> Known property name => `#rrggbb`: the light roles, then the dark names when the body has dark values. Empty when the body is refused.
+ */
+function cinatra_parse_widget_theme( string $body ): array {
+	if ( '' === $body || strlen( $body ) > CINATRA_WIDGET_THEME_MAX_BYTES ) {
 		return array();
+	}
+	$declaration = '--cinatra-widget-[a-z-]{1,40}:#[0-9a-f]{6}';
+	$rule        = '(' . $declaration . '(?:;' . $declaration . '){0,31})';
+	$grammar_1   = '/\A\/\* cinatra-widget-theme format=1 pack=[a-z0-9-]{1,32} mode=light \*\/\n'
+		. ':root\{' . $rule . '\}\n\z/';
+	$grammar_2   = '/\A\/\* cinatra-widget-theme format=2 pack=[a-z0-9-]{1,32} mode=light,dark \*\/\n'
+		. ':root\{' . $rule . '\}\n'
+		. '@media \(prefers-color-scheme: dark\)\{:root\{' . $rule . '\}\}\n\z/';
+	if ( 1 === preg_match( $grammar_1, $body, $match ) ) {
+		$light = cinatra_parse_widget_theme_rule( $match[1] );
+		$dark  = array();
+	} elseif ( 1 === preg_match( $grammar_2, $body, $match ) ) {
+		$light = cinatra_parse_widget_theme_rule( $match[1] );
+		$dark  = cinatra_parse_widget_theme_rule( $match[2] );
+	} else {
+		return array();
+	}
+	if ( empty( $light ) || null === $dark ) {
+		return array();
+	}
+	$values = $light;
+	if ( ! empty( $dark ) ) {
+		foreach ( array_combine( cinatra_widget_theme_roles(), cinatra_widget_theme_dark_roles() ) as $role => $dark_name ) {
+			$values[ $dark_name ] = $dark[ $role ];
+		}
 	}
 	return $values;
 }
@@ -2573,7 +2632,7 @@ function cinatra_widget_theme(): array {
 	if ( '' === $base ) {
 		return array();
 	}
-	$endpoint = cinatra_server_base_url( $base ) . CINATRA_WIDGET_THEME_PATH;
+	$endpoint = cinatra_server_base_url( $base ) . CINATRA_WIDGET_THEME_PATH . '?format=' . CINATRA_WIDGET_THEME_FORMAT;
 	$key      = 'cinatra_widget_theme_' . md5( $endpoint . '|' . CINATRA_WIDGET_THEME_FORMAT );
 	$cached   = get_transient( $key );
 	if ( is_array( $cached ) ) {
@@ -2605,22 +2664,33 @@ function cinatra_widget_theme(): array {
  *
  * The rule sits on the host element of the widget and on the fallback chrome,
  * not on `:root`, so no other part of the admin page takes the properties.
- * Each name comes from cinatra_widget_theme_roles(); each value must be a
- * lower-case `#rrggbb` again here, whatever the cache holds. One role that is
- * absent or not such a value gives '': the theme applies whole or not at all.
+ * Each name comes from cinatra_widget_theme_roles() or
+ * cinatra_widget_theme_dark_roles(); each value must be a lower-case `#rrggbb`
+ * again here, whatever the cache holds. One light role that is absent or not
+ * such a value gives '': the theme applies whole or not at all. The dark
+ * names follow the same rule on their own: one bad dark value drops every
+ * dark value, and the light rule stays.
  *
  * @return string The CSS text.
  */
 function cinatra_widget_theme_css(): string {
-	$values       = cinatra_widget_theme();
-	$declarations = array();
-	foreach ( cinatra_widget_theme_roles() as $name ) {
-		$hex = $values[ $name ] ?? null;
-		if ( ! is_string( $hex ) || 1 !== preg_match( '/\A#[0-9a-f]{6}\z/', $hex ) ) {
-			return '';
+	$values = cinatra_widget_theme();
+	$pick   = static function ( array $names ) use ( $values ): array {
+		$out = array();
+		foreach ( $names as $name ) {
+			$hex = $values[ $name ] ?? null;
+			if ( ! is_string( $hex ) || 1 !== preg_match( '/\A#[0-9a-f]{6}\z/', $hex ) ) {
+				return array();
+			}
+			$out[] = $name . ':' . $hex;
 		}
-		$declarations[] = $name . ':' . $hex;
+		return $out;
+	};
+	$declarations = $pick( cinatra_widget_theme_roles() );
+	if ( empty( $declarations ) ) {
+		return '';
 	}
+	$declarations = array_merge( $declarations, $pick( cinatra_widget_theme_dark_roles() ) );
 	return '#cinatra-root,#cw-fallback-btn,#cw-fallback-error{' . implode( ';', $declarations ) . '}';
 }
 
