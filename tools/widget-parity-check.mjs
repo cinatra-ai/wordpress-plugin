@@ -454,7 +454,7 @@ const STOCK_LIGHT = {
   ring: "#44657f", "ring-halo": "#c7d1d9", edge: "#f3f3f3", "ring-halo-header": "#c0cad2", "hover-header": "#e7e7e7",
 };
 const STOCK_DARK = {
-  ring: "#8fb0cc", "ring-halo": "#3b454d", edge: "#222222", "ring-halo-header": "#464f58", "hover-header": "#2f2f2f",
+  ring: "#8fb0cc", "ring-halo": "#323c44", edge: "#222222", "ring-halo-header": "#464f58", "hover-header": "#2f2f2f",
 };
 // The colour properties where each stock reference may stand.
 const STOCK_PROPS = {
@@ -638,7 +638,8 @@ const HEADER_CLOSE_HOVER = {
   "background-color": `var(--cinatra-widget-hover-header,${STOCK_LIGHT["hover-header"]})`,
   color: "var(--cinatra-widget-hover-foreground,ButtonText)",
 };
-// The header close sits on the header ground: its halo is the ring at 30% over the header.
+// The launcher and the fallback button sit on the host page: their halo (ring-halo) is the ring at 30%
+// over the page. The header close sits on the header ground: its halo is the ring at 30% over the header.
 const HEADER_CLOSE_FOCUS = {
   "border-color": `var(--cinatra-widget-ring,${STOCK_RING})`,
   outline: `3px solid var(--cinatra-widget-ring-halo-header,${STOCK_HALO_HEADER})`, "outline-offset": "0",

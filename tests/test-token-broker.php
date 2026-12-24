@@ -413,6 +413,21 @@ check('a body with the halo and the edge but no ring keeps them and the theme',
     cinatra_parse_widget_theme(str_replace(['--cinatra-widget-ring:#44657f;', '--cinatra-widget-ring:#8fb0cc;'], '', $theme_good_all))
         === array_diff_key($parsed_all, ['--cinatra-widget-ring' => 1, '--cinatra-widget-dark-ring' => 1]));
 check('the full format 2 body is under the size bound', strlen($theme_good_all) <= CINATRA_WIDGET_THEME_MAX_BYTES);
+// Each optional role on its own may be absent (an instance that cannot read its token, or one
+// released before it): the theme applies, the role is left out, and the chrome shows its fallback.
+$theme_optional_ok = true;
+foreach (cinatra_widget_theme_optional_roles() as $theme_opt) {
+    $theme_cut = preg_replace('/;' . preg_quote($theme_opt, '/') . ':#[0-9a-f]{6}(?=[;}])/', '', $theme_good_all);
+    $theme_cut_parsed = cinatra_parse_widget_theme($theme_cut);
+    $theme_dark_opt = '--cinatra-widget-dark-' . substr($theme_opt, strlen('--cinatra-widget-'));
+    if (count($theme_cut_parsed) !== count($parsed_all) - 2
+        || array_key_exists($theme_opt, $theme_cut_parsed) || array_key_exists($theme_dark_opt, $theme_cut_parsed)
+        || array_diff_key($parsed_all, [$theme_opt => 1, $theme_dark_opt => 1]) !== $theme_cut_parsed) {
+        $theme_optional_ok = false;
+    }
+}
+check('each optional role absent on its own (format 2): the theme applies and only that role is left out',
+    $theme_optional_ok);
 
 echo "Test: the server reads the theme with a GET that carries no credential and follows no redirect\n";
 reset_fixture();
@@ -596,7 +611,7 @@ check('the notice close is the bare close of the Toast: on focus it is opaque wi
     && strpos($theme_light_code, "opacity: .55;") !== false);
 check('in dark the focus reads the dark ring and the dark halo, with the stock neutral dark values as fallback',
     substr_count($theme_dark_block, 'border-color: var(--cinatra-widget-dark-ring, #8fb0cc);') === 1
-    && substr_count($theme_dark_block, 'outline-color: var(--cinatra-widget-dark-ring-halo, #3b454d);') === 1
+    && substr_count($theme_dark_block, 'outline-color: var(--cinatra-widget-dark-ring-halo, #323c44);') === 1
     && substr_count($theme_dark_block, 'outline-color: var(--cinatra-widget-dark-ring, #8fb0cc);') === 1);
 check('the fallback button takes the background colour (the frame role), not the launcher role',
     strpos($theme_light_code, "background-color: var(--cinatra-widget-frame, ButtonFace);") !== false
@@ -619,7 +634,7 @@ $theme_fb_ok = count($theme_fb_vals[1]) >= 8 && count($theme_stock_dark) === 15
     && ($theme_stock_dark['--cinatra-widget-dark-launcher-border'] ?? '') === '#232323'
     && ($theme_stock_dark['--cinatra-widget-dark-ring-halo-header'] ?? '') === '#464f58'
     && ($theme_stock_dark['--cinatra-widget-dark-ring'] ?? '') === '#8fb0cc'
-    && ($theme_stock_dark['--cinatra-widget-dark-ring-halo'] ?? '') === '#3b454d'
+    && ($theme_stock_dark['--cinatra-widget-dark-ring-halo'] ?? '') === '#323c44'
     && ($theme_stock_dark['--cinatra-widget-dark-edge'] ?? '') === '#222222'
     && !isset($theme_stock_dark['--cinatra-widget-dark-launcher']);
 foreach ($theme_fb_vals[1] as $theme_fb_val) {
