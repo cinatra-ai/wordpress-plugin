@@ -11,9 +11,15 @@
  * stock dark value of the default neutral theme. These stock values are the
  * values of the widget script.
  *
+ * Primitives: the fallback button is the outline icon Button of the default
+ * theme (32px, a 1px border, no shadow; the round shape is new), the notice
+ * is the Toast (18px radius, 16px padding, 13px text, the toast shadow), and
+ * its close control is the ghost icon Button (28px), the same as the close
+ * control of the widget panel. Each focus ring is 3px in the border role.
+ *
  * Colour literals: the stock dark values in the dark rule, and the black of
- * the two box shadows (`rgba(0, 0, 0, .18)` and `rgba(0, 0, 0, .2)`). The
- * shadow literals are the only colour literals that are not a theme value.
+ * the notice shadow (`rgba(0, 0, 0, .1)`). The shadow literal is the only
+ * colour literal that is not a theme value.
  *
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -40,12 +46,11 @@
 	border-radius: 9999px;
 	background-color: var(--cinatra-widget-launcher, ButtonFace);
 	color: var(--cinatra-widget-logo, ButtonText);
-	border: 1.5px solid var(--cinatra-widget-launcher-border, ButtonBorder);
+	border: 1px solid var(--cinatra-widget-launcher-border, ButtonBorder);
 	cursor: pointer;
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	box-shadow: 0 4px 16px rgba(0, 0, 0, .18);
 	z-index: 9999999;
 	transition: background .15s;
 	padding: 0;
@@ -53,6 +58,11 @@
 
 #cw-fallback-btn:hover {
 	background-color: var(--cinatra-widget-hover, ButtonFace);
+}
+
+#cw-fallback-btn:focus-visible {
+	outline: 3px solid var(--cinatra-widget-border, ButtonBorder);
+	outline-offset: 0;
 }
 
 #cw-fallback-error {
@@ -63,23 +73,24 @@
 	background-color: var(--cinatra-widget-surface, Canvas);
 	color: var(--cinatra-widget-foreground, CanvasText);
 	border: 1px solid var(--cinatra-widget-border, ButtonBorder);
-	border-radius: 16px;
-	box-shadow: 0 16px 48px rgba(0, 0, 0, .2);
+	border-radius: 18px;
+	box-shadow: 0 4px 12px rgba(0, 0, 0, .1);
 	padding: 16px;
 	z-index: 9999999;
-	font: 14px/1.5 Geist, system-ui, sans-serif;
+	font: 13px/19.5px Geist, system-ui, sans-serif;
 	display: none;
 }
 
 #cw-fallback-error .cw-fe-header {
 	display: flex;
-	align-items: flex-start;
+	align-items: center;
 	justify-content: space-between;
-	margin: 0 0 6px;
+	gap: 6px;
+	margin: 0 0 2px;
 }
 
 #cw-fallback-error .cw-fe-title {
-	font-weight: 600;
+	font-weight: 500;
 	margin: 0;
 }
 
@@ -87,15 +98,27 @@
 	background: none;
 	border: none;
 	cursor: pointer;
-	font-size: 18px;
+	width: 28px;
+	height: 28px;
+	padding: 0;
+	border-radius: 18px;
+	font-size: 20px;
 	line-height: 1;
-	color: var(--cinatra-widget-muted-foreground, CanvasText);
-	padding: 0 0 0 8px;
+	color: var(--cinatra-widget-foreground, CanvasText);
+	display: flex;
+	align-items: center;
+	justify-content: center;
 	flex-shrink: 0;
 }
 
 #cw-fallback-error .cw-fe-close:hover {
-	color: var(--cinatra-widget-foreground, CanvasText);
+	background-color: var(--cinatra-widget-hover, ButtonFace);
+	color: var(--cinatra-widget-hover-foreground, ButtonText);
+}
+
+#cw-fallback-error .cw-fe-close:focus-visible {
+	outline: 3px solid var(--cinatra-widget-border, ButtonBorder);
+	outline-offset: 0;
 }
 
 #cw-fallback-error .cw-fe-msg {
@@ -115,6 +138,10 @@
 		background-color: var(--cinatra-widget-dark-hover, #262626);
 	}
 
+	#cw-fallback-btn:focus-visible {
+		outline-color: var(--cinatra-widget-dark-border, #2e2e2e);
+	}
+
 	#cw-fallback-error {
 		background-color: var(--cinatra-widget-dark-surface, #171717);
 		color: var(--cinatra-widget-dark-foreground, #fafafa);
@@ -122,11 +149,16 @@
 	}
 
 	#cw-fallback-error .cw-fe-close {
-		color: var(--cinatra-widget-dark-muted-foreground, #a1a1a1);
+		color: var(--cinatra-widget-dark-foreground, #fafafa);
 	}
 
 	#cw-fallback-error .cw-fe-close:hover {
-		color: var(--cinatra-widget-dark-foreground, #fafafa);
+		background-color: var(--cinatra-widget-dark-hover, #262626);
+		color: var(--cinatra-widget-dark-hover-foreground, #fafafa);
+	}
+
+	#cw-fallback-error .cw-fe-close:focus-visible {
+		outline-color: var(--cinatra-widget-dark-border, #2e2e2e);
 	}
 
 	#cw-fallback-error .cw-fe-msg {
