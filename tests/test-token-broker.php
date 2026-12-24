@@ -506,18 +506,29 @@ foreach ($theme_fb_vals[1] as $theme_fb_val) {
 }
 check('in the dark rule each colour reads a dark role, with the stock dark value of the widget script as fallback',
     $theme_fb_ok && preg_match_all('/#[0-9a-f]{6}/', $theme_dark_block) === count($theme_fb_vals[1]));
-check('the dark rule covers the button, its hover, the notice and its two inks',
+check('the dark rule covers the button (at rest, on hover, its focus ring), the notice, its close control (at rest, on hover, its focus ring) and its message',
     strpos($theme_dark_block, '#cw-fallback-btn {') !== false
     && strpos($theme_dark_block, '#cw-fallback-btn:hover {') !== false
+    && strpos($theme_dark_block, '#cw-fallback-btn:focus-visible {') !== false
     && strpos($theme_dark_block, '#cw-fallback-error {') !== false
     && strpos($theme_dark_block, '#cw-fallback-error .cw-fe-close {') !== false
+    && strpos($theme_dark_block, '#cw-fallback-error .cw-fe-close:hover {') !== false
+    && strpos($theme_dark_block, '#cw-fallback-error .cw-fe-close:focus-visible {') !== false
     && strpos($theme_dark_block, '#cw-fallback-error .cw-fe-msg {') !== false);
-// The other literals of the style sheet are the black of its box shadows.
-// They are not theme values; no other colour literal may appear.
+// The notice close and the header close of the widget are one ghost icon
+// Button: on hover both take the hover ground and the hover ink.
+$theme_hover_decls = "background-color: var(--cinatra-widget-hover, ButtonFace);\n\tcolor: var(--cinatra-widget-hover-foreground, ButtonText);";
+$theme_widget_js = (string) file_get_contents(__DIR__ . '/../assets/cinatra-widget.js');
+check('the notice close on hover takes the same roles as the header close on hover',
+    strpos($theme_light_code, "#cw-fallback-error .cw-fe-close:hover {\n\t" . $theme_hover_decls . "\n}") !== false
+    && strpos($theme_widget_js, "'.cw-close:hover { background-color: var(--cinatra-widget-hover, ButtonFace); color: var(--cinatra-widget-hover-foreground, ButtonText); }',") !== false);
+// The other literal of the style sheet is the black of the notice shadow
+// (the Toast shadow). It is not a theme value; no other colour literal may
+// appear. The fallback button has no shadow: it is the outline icon Button.
 preg_match_all('/#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\s*\(/i', $theme_light_code, $theme_light_lits);
 preg_match_all('/box-shadow: (?:-?[0-9.]+(?:px)? ){2,4}rgba\(0, 0, 0, 0?\.[0-9]+\);/', $theme_light_code, $theme_shadows);
-check('outside the dark rule the only colour literals are the black of the two box shadows',
-    count($theme_shadows[0]) === 2 && count($theme_light_lits[0]) === 2);
+check('outside the dark rule the only colour literal is the black of the notice shadow',
+    count($theme_shadows[0]) === 1 && count($theme_light_lits[0]) === 1);
 check('the fallback style sheet reads the widget theme with a system colour fallback',
     preg_match_all('/var\(--cinatra-widget-[a-z-]+, [A-Za-z]+\)/', $theme_light_code) >= 8);
 check('the plugin file defines no theme colour constant',
