@@ -2686,6 +2686,7 @@ function cinatra_widget_theme_css(): string {
 		}
 		return $out;
 	};
+
 	$declarations = $pick( cinatra_widget_theme_roles() );
 	if ( empty( $declarations ) ) {
 		return '';
