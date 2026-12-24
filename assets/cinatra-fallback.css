@@ -69,6 +69,7 @@
 	position: fixed;
 	bottom: 110px;
 	right: 24px;
+	box-sizing: border-box;
 	width: 280px;
 	background-color: var(--cinatra-widget-surface, Canvas);
 	color: var(--cinatra-widget-foreground, CanvasText);
