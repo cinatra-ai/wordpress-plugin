@@ -1,15 +1,19 @@
 /*
  * Cinatra — fallback button + unavailable-notice chrome.
- * This file holds no colour literal. Each colour is a custom property of the
- * widget theme (`--cinatra-widget-*`), which cinatra.php reads from the Cinatra
- * instance and attaches with wp_add_inline_style. When the properties are
- * absent, the fallback is a CSS system colour, in matched pairs.
+ * Each theme colour is a custom property of the widget theme
+ * (`--cinatra-widget-*`), which cinatra.php reads from the Cinatra instance and
+ * attaches with wp_add_inline_style. When the properties are absent, the
+ * fallback is a CSS system colour, in matched pairs.
  *
  * Dark host page: the rule at the end follows prefers-color-scheme, the same
  * way the widget does. Each colour reads the dark value of the instance
  * (`--cinatra-widget-dark-*`, widget theme format 2) and falls back to the
  * stock dark value of the default neutral theme. These stock values are the
- * only colour literals here; they are the values of the widget script.
+ * values of the widget script.
+ *
+ * Colour literals: the stock dark values in the dark rule, and the black of
+ * the two box shadows (`rgba(0, 0, 0, .18)` and `rgba(0, 0, 0, .2)`). The
+ * shadow literals are the only colour literals that are not a theme value.
  *
  * SPDX-License-Identifier: GPL-2.0-or-later
  */

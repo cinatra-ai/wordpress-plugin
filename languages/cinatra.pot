@@ -19,7 +19,7 @@ msgstr ""
 #: cinatra.php:3
 #: cinatra.php:7
 #: cinatra.php:443
-#: cinatra.php:4785
+#: cinatra.php:4792
 msgid "Cinatra"
 msgstr ""
 
@@ -369,182 +369,182 @@ msgstr ""
 msgid "Install Abilities plugin (enable-abilities-for-mcp)"
 msgstr ""
 
-#: cinatra.php:2763
+#: cinatra.php:2770
 msgid "No Cinatra instance URL is configured."
 msgstr ""
 
-#: cinatra.php:2764
+#: cinatra.php:2771
 msgid "Cinatra is reachable but the widget has not loaded yet. Try refreshing the page."
 msgstr ""
 
 #. translators: %s: instance URL
-#: cinatra.php:2766
+#: cinatra.php:2773
 #, php-format
 msgid "Cannot reach %s. Check that your Cinatra instance is running."
 msgstr ""
 
-#: cinatra.php:2841
+#: cinatra.php:2848
 msgid "Cinatra AI Assistant"
 msgstr ""
 
-#: cinatra.php:2849
+#: cinatra.php:2856
 msgid "Cinatra is unavailable"
 msgstr ""
 
-#: cinatra.php:2850
+#: cinatra.php:2857
 msgid "Close"
 msgstr ""
 
-#: cinatra.php:2852
+#: cinatra.php:2859
 msgid "Could not connect to your Cinatra instance."
 msgstr ""
 
-#: cinatra.php:3028
+#: cinatra.php:3035
 msgid "event_type and target_url are required."
 msgstr ""
 
-#: cinatra.php:3038
+#: cinatra.php:3045
 msgid "Maximum number of webhook subscriptions reached."
 msgstr ""
 
-#: cinatra.php:3084
+#: cinatra.php:3091
 msgid "Subscription not found."
 msgstr ""
 
-#: cinatra.php:3727
+#: cinatra.php:3734
 msgid "Post not found."
 msgstr ""
 
-#: cinatra.php:3730
+#: cinatra.php:3737
 msgid "This object cannot be previewed."
 msgstr ""
 
-#: cinatra.php:3734
+#: cinatra.php:3741
 msgid "This post type cannot be previewed."
 msgstr ""
 
-#: cinatra.php:4614
+#: cinatra.php:4621
 msgid "The post does not exist or you are not allowed to edit it."
 msgstr ""
 
-#: cinatra.php:4640
+#: cinatra.php:4647
 msgid "The database could not read the post."
 msgstr ""
 
-#: cinatra.php:4744
+#: cinatra.php:4751
 msgid "Refusal code, present only when success is false."
 msgstr ""
 
-#: cinatra.php:4759
+#: cinatra.php:4766
 msgid "SHA-256 fingerprint of every column of the posts row as read ( meta and terms are outside it )."
 msgstr ""
 
-#: cinatra.php:4786
+#: cinatra.php:4793
 msgid "Cinatra abilities for reading a post and writing a reviewed change to it."
 msgstr ""
 
-#: cinatra.php:4807
+#: cinatra.php:4814
 msgid "Read a post for review"
 msgstr ""
 
-#: cinatra.php:4808
+#: cinatra.php:4815
 msgid "Read the raw stored title, content, excerpt, status, type, permalink and post_modified_gmt of a post or page, fresh from the database, with the row_token of the whole row."
 msgstr ""
 
-#: cinatra.php:4816
-#: cinatra.php:5171
+#: cinatra.php:4823
+#: cinatra.php:5178
 msgid "The numeric ID of the post or page."
 msgstr ""
 
-#: cinatra.php:4893
+#: cinatra.php:4900
 msgid "The input must be an object."
 msgstr ""
 
-#: cinatra.php:4898
+#: cinatra.php:4905
 msgid "The input contains an unknown field."
 msgstr ""
 
-#: cinatra.php:4902
+#: cinatra.php:4909
 msgid "post_id must be a positive integer."
 msgstr ""
 
-#: cinatra.php:4906
+#: cinatra.php:4913
 msgid "if_unmodified_since must be the post_modified_gmt value of the read the change is based on."
 msgstr ""
 
-#: cinatra.php:4911
+#: cinatra.php:4918
 msgid "expected must be an object."
 msgstr ""
 
-#: cinatra.php:4918
+#: cinatra.php:4925
 msgid "expected must hold exactly title, content, excerpt, status and row_token as read."
 msgstr ""
 
-#: cinatra.php:4922
+#: cinatra.php:4929
 msgid "expected.row_token must be the row_token of the read the change is based on."
 msgstr ""
 
-#: cinatra.php:4927
+#: cinatra.php:4934
 msgid "The expected before-values must be strings."
 msgstr ""
 
-#: cinatra.php:4937
+#: cinatra.php:4944
 msgid "Field values must be strings."
 msgstr ""
 
-#: cinatra.php:4944
+#: cinatra.php:4951
 msgid "status may only be \"draft\". This ability never publishes."
 msgstr ""
 
-#: cinatra.php:4949
+#: cinatra.php:4956
 msgid "Nothing to write: give at least one of title, content, excerpt or status."
 msgstr ""
 
-#: cinatra.php:5043
+#: cinatra.php:5050
 msgid "This ability writes only published posts and drafts. Nothing was written."
 msgstr ""
 
-#: cinatra.php:5049
+#: cinatra.php:5056
 msgid "Another user is editing this post right now. Nothing was written."
 msgstr ""
 
-#: cinatra.php:5066
-#: cinatra.php:5118
+#: cinatra.php:5073
+#: cinatra.php:5125
 msgid "The post changed since it was read. Nothing was written."
 msgstr ""
 
-#: cinatra.php:5098
+#: cinatra.php:5105
 msgid "The posts table has a column name this ability cannot compare safely. Nothing was written."
 msgstr ""
 
-#: cinatra.php:5112
+#: cinatra.php:5119
 msgid "The database connection was lost during the write, so it is not known whether the change was stored. Read the post before trying again."
 msgstr ""
 
-#: cinatra.php:5115
+#: cinatra.php:5122
 msgid "The database update failed. Nothing was written."
 msgstr ""
 
-#: cinatra.php:5156
+#: cinatra.php:5163
 msgid "Written fields whose stored value differs from the sent value because WordPress removed HTML the user may not write."
 msgstr ""
 
-#: cinatra.php:5162
+#: cinatra.php:5169
 msgid "Write a reviewed change to a post"
 msgstr ""
 
-#: cinatra.php:5163
+#: cinatra.php:5170
 msgid "Write title, content and/or excerpt of a published post or draft (and optionally move it to draft) only if the post row is unchanged since the read the review was based on. Refuses with a code (post_changed, post_locked, unsupported_status, not_found, invalid or db_error) and then writes nothing."
 msgstr ""
 
-#: cinatra.php:5176
+#: cinatra.php:5183
 msgid "The post_modified_gmt value of the read the change is based on."
 msgstr ""
 
-#: cinatra.php:5192
+#: cinatra.php:5199
 msgid "The title, content, excerpt and status as read, byte for byte, and the row_token of that read; always all five."
 msgstr ""
 
-#: cinatra.php:5200
+#: cinatra.php:5207
 msgid "Only \"draft\": move the post to draft in the same write. Omit to keep the current status."
 msgstr ""

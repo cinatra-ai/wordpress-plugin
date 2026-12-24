@@ -102,6 +102,8 @@ const MUTATIONS = [
     (s) => s.replace("background-color: var(--cinatra-widget-surface, Canvas);", "background-color: RGB(255 0 0);")],
   ["0d  use the shadow black outside a shadow",
     (s) => s.replace("background-color: var(--cinatra-widget-frame, Canvas);", "background-color: rgba(0,0,0,0.18);")],
+  ["0d  give a box shadow a colour that is not black (the shadow black is the only literal that is not a theme value)",
+    (s) => s.replace("'  box-shadow: 0 4px 16px rgba(0,0,0,0.18);',", "'  box-shadow: 0 4px 16px rgba(199,149,69,0.18);',")],
   ["0d  go back to the background shorthand for a colour slot",
     (s) => s.replace("background-color: var(--cinatra-widget-header, Canvas);", "background: var(--cinatra-widget-header, Canvas);")],
   ["0d  fall back to a colour that is not a system colour",

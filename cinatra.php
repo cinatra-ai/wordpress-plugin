@@ -2518,14 +2518,14 @@ function cinatra_widget_theme_dark_roles(): array {
 /**
  * Read the declarations of one rule of the widget theme.
  *
- * A name twice gives null (the body is refused). A name this plugin does not
- * know is left out, so the instance can add a role. A rule without each role
- * this plugin knows gives an empty map: the values of one mode apply whole or
- * not at all, because a ground of the theme with an ink of the fallback (or
- * the reverse) can be unreadable.
+ * A name twice gives null: the values of that mode are refused. A name this
+ * plugin does not know is left out, so the instance can add a role. A rule
+ * without each role this plugin knows gives an empty map: the values of one
+ * mode apply whole or not at all, because a ground of the theme with an ink of
+ * the fallback (or the reverse) can be unreadable.
  *
- * @param string $declarations The text between the braces of the rule.
- * @return array<string,string>|null Role => `#rrggbb`; empty when a role is absent; null when the rule is refused.
+ * @param string $declarations The text between the braces of the rule, already held to the strict grammar.
+ * @return array<string,string>|null Role => `#rrggbb`; empty when a role is absent; null when a name is there twice.
  */
 function cinatra_parse_widget_theme_rule( string $declarations ): ?array {
 	$known  = cinatra_widget_theme_roles();
@@ -2555,11 +2555,16 @@ function cinatra_parse_widget_theme_rule( string $declarations ): ?array {
  *             `@media (prefers-color-scheme: dark){:root{...}}` rule with the
  *             dark values.
  *
- * Each declaration is `--cinatra-widget-<name>:#rrggbb`. A body of another
- * version, a body with a name twice in one rule, and a body with any other
- * character give an empty map. A light rule without each role this plugin
- * knows refuses the body. A dark rule without each role gives the light
- * values only, and the dark chrome then shows the stock dark values.
+ * The light values apply whole or not at all. Each light declaration is
+ * `--cinatra-widget-<name>:#rrggbb`. A body of another version, a light rule
+ * with a name twice or without each role this plugin knows, and a body with
+ * any other character outside the dark rule give an empty map.
+ *
+ * The dark values follow the same rule on their own. A dark rule that does
+ * not hold each role once as `#rrggbb` (a value of another notation, a name
+ * twice, a role absent) drops every dark value, and the light values stay.
+ * The dark chrome then shows the stock dark values. The dark rule holds no
+ * brace and no line end, so the grammar of the body stays anchored.
  *
  * @param string $body The response body.
  * @return array<string,string> Known property name => `#rrggbb`: the light roles, then the dark names when the body has dark values. Empty when the body is refused.
@@ -2569,22 +2574,24 @@ function cinatra_parse_widget_theme( string $body ): array {
 		return array();
 	}
 	$declaration = '--cinatra-widget-[a-z-]{1,40}:#[0-9a-f]{6}';
-	$rule        = '(' . $declaration . '(?:;' . $declaration . '){0,31})';
+	$rule        = $declaration . '(?:;' . $declaration . '){0,31}';
 	$grammar_1   = '/\A\/\* cinatra-widget-theme format=1 pack=[a-z0-9-]{1,32} mode=light \*\/\n'
-		. ':root\{' . $rule . '\}\n\z/';
+		. ':root\{(' . $rule . ')\}\n\z/';
 	$grammar_2   = '/\A\/\* cinatra-widget-theme format=2 pack=[a-z0-9-]{1,32} mode=light,dark \*\/\n'
-		. ':root\{' . $rule . '\}\n'
-		. '@media \(prefers-color-scheme: dark\)\{:root\{' . $rule . '\}\}\n\z/';
+		. ':root\{(' . $rule . ')\}\n'
+		. '@media \(prefers-color-scheme: dark\)\{:root\{([^{}\r\n]*)\}\}\n\z/';
 	if ( 1 === preg_match( $grammar_1, $body, $match ) ) {
 		$light = cinatra_parse_widget_theme_rule( $match[1] );
 		$dark  = array();
 	} elseif ( 1 === preg_match( $grammar_2, $body, $match ) ) {
+		// The dark rule is held to the strict grammar here, apart from the
+		// light rule: a dark rule that fails it drops only the dark values.
 		$light = cinatra_parse_widget_theme_rule( $match[1] );
-		$dark  = cinatra_parse_widget_theme_rule( $match[2] );
+		$dark  = 1 === preg_match( '/\A' . $rule . '\z/', $match[2] ) ? cinatra_parse_widget_theme_rule( $match[2] ) : array();
 	} else {
 		return array();
 	}
-	if ( empty( $light ) || null === $dark ) {
+	if ( empty( $light ) ) {
 		return array();
 	}
 	$values = $light;

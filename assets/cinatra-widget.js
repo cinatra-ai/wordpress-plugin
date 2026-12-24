@@ -503,11 +503,15 @@
   //            Drag the top-left corner (.cw-resize) to resize width + panel height.
   // ---------------------------------------------------------------------------
   //
-  // COLOURS: this script holds no colour literal. Each colour is a custom
-  // property of the widget theme (`--cinatra-widget-*`). The CMS server reads
-  // the theme of the instance and prints the properties on the host element;
-  // a custom property inherits into the shadow tree (`all: initial` does not
-  // reset it). When the properties are absent, the fallback is a CSS system
+  // COLOURS: each theme colour is a custom property of the widget theme
+  // (`--cinatra-widget-*`). The colour literals of this script are the stock
+  // dark values of the dark rule (see DARK HOST PAGE) and the black of the two
+  // box shadows (`rgba(0,0,0,0.18)` and `rgba(0,0,0,0.2)`). The shadow
+  // literals are the only colour literals that are not a theme value.
+  //
+  // The CMS server reads the theme of the instance and prints the properties
+  // on the host element; a custom property inherits into the shadow tree
+  // (`all: initial` does not reset it). When the properties are absent, the fallback is a CSS system
   // colour, in matched pairs (Canvas with CanvasText, ButtonFace with
   // ButtonText). The browser makes no request for the theme.
   //

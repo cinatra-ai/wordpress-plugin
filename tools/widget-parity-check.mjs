@@ -488,7 +488,7 @@ const codeOutsideChromeCss = code.replace(styleArray, "");
 const scriptColourHit = (codeOutsideChromeCss.match(ANY_COLOUR_VALUE_RE) || [])[0] || "";
 const styleColourWrite = (code.match(/\.style\s*\.\s*(?:color|background|backgroundColor|backgroundImage|borderColor|border|outline|fill|stroke)\s*=/) || [])[0] || "";
 assert(
-  "0d — the chrome holds no colour literal: each colour is a custom property of the widget theme",
+  "0d — outside the dark rule the chrome holds no colour literal but the black of its box shadows: each colour is a custom property of the widget theme",
   chromeCss.length > 0 &&
     badColourDecls.length === 0 &&
     scriptColourHit === "" &&
