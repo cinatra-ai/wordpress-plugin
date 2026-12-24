@@ -450,12 +450,16 @@ assert(
 // ground, and an instance released before these roles sends none, so the
 // chrome keeps the values of the default theme. Each may stand only in a
 // colour property.
-const STOCK_LIGHT = { ring: "#44657f", "ring-halo": "#c7d1d9", edge: "#f3f3f3", "ring-halo-header": "#c0cad2" };
-const STOCK_DARK = { ring: "#8fb0cc", "ring-halo": "#3b454d", edge: "#222222", "ring-halo-header": "#464f58" };
+const STOCK_LIGHT = {
+  ring: "#44657f", "ring-halo": "#c7d1d9", edge: "#f3f3f3", "ring-halo-header": "#c0cad2", "hover-header": "#e7e7e7",
+};
+const STOCK_DARK = {
+  ring: "#8fb0cc", "ring-halo": "#3b454d", edge: "#222222", "ring-halo-header": "#464f58", "hover-header": "#2f2f2f",
+};
 // The colour properties where each stock reference may stand.
 const STOCK_PROPS = {
   ring: ["border-color", "outline"], "ring-halo": ["outline", "outline-color"], edge: ["border", "border-color"],
-  "ring-halo-header": ["outline", "outline-color"],
+  "ring-halo-header": ["outline", "outline-color"], "hover-header": ["background-color"],
 };
 const STOCK_REFS = Object.entries(STOCK_LIGHT).map(([role, hex]) => [`var(--cinatra-widget-${role}, ${hex})`, STOCK_PROPS[role]]);
 const STOCK_RING = STOCK_LIGHT.ring;
@@ -622,9 +626,17 @@ const GHOST_ICON = {
   width: "28px", height: "28px", padding: "0", border: "1px solid transparent", "box-sizing": "border-box",
   "border-radius": "18px", background: "none", color: "var(--cinatra-widget-foreground,CanvasText)",
 };
+// The 13px glyph keeps its look; 5.5px padding gives a 24 by 24 hit area (WCAG 2.5.8),
+// and the same negative margin keeps the layout of a 13px box.
 const TOAST_CLOSE = {
-  background: "none", border: "0", padding: "0", color: "currentColor", opacity: "0.55",
-  display: "inline-grid", "place-items": "center", "margin-left": "auto", "flex-shrink": "0",
+  background: "none", border: "0", padding: "5.5px", margin: "-5.5px -5.5px -5.5px auto", color: "currentColor",
+  opacity: "0.55", display: "inline-grid", "place-items": "center", "flex-shrink": "0",
+};
+// The header ground equals the ghost hover ground (accent = muted), so the header close hovers as the
+// stock secondary Button on its muted ground: the ground mixed with 5% foreground (the hover-header role).
+const HEADER_CLOSE_HOVER = {
+  "background-color": `var(--cinatra-widget-hover-header,${STOCK_LIGHT["hover-header"]})`,
+  color: "var(--cinatra-widget-hover-foreground,ButtonText)",
 };
 // The header close sits on the header ground: its halo is the ring at 30% over the header.
 const HEADER_CLOSE_FOCUS = {
@@ -632,9 +644,6 @@ const HEADER_CLOSE_FOCUS = {
   outline: `3px solid var(--cinatra-widget-ring-halo-header,${STOCK_HALO_HEADER})`, "outline-offset": "0",
 };
 const TOAST_CLOSE_FOCUS = { opacity: "1", outline: `1px solid var(--cinatra-widget-ring,${STOCK_RING})`, "outline-offset": "0" };
-const GHOST_ICON_HOVER = {
-  "background-color": "var(--cinatra-widget-hover,ButtonFace)", color: "var(--cinatra-widget-hover-foreground,ButtonText)",
-};
 const OUTLINE_ICON = {
   width: "32px", height: "32px", "border-radius": "9999px",
   border: "1px solid var(--cinatra-widget-launcher-border,ButtonBorder)",
@@ -659,7 +668,7 @@ const PRIMITIVE_PARTS = [
     font: "13px/19.5px Geist,system-ui,sans-serif",
   }, []],
   ["header close", chromeRules, ".cw-close", GHOST_ICON, []],
-  ["header close on hover", chromeRules, ".cw-close:hover", GHOST_ICON_HOVER, []],
+  ["header close on hover", chromeRules, ".cw-close:hover", HEADER_CLOSE_HOVER, []],
   ["header close focus ring", chromeRules, ".cw-close:focus-visible", HEADER_CLOSE_FOCUS, []],
   ["notice row", fallbackRules, "#cw-fallback-error .cw-fe-row", { display: "flex", "align-items": "center", gap: "6px" }, []],
   ["notice icon", fallbackRules, "#cw-fallback-error .cw-fe-icon", {
