@@ -333,11 +333,21 @@ check('a role this plugin does not know is left out of the dark rule too',
     cinatra_parse_widget_theme(str_replace('}}', ';--cinatra-widget-future-role:#abcdef}}', $theme_good_2)) === $parsed_2);
 check('a light rule without one role refuses the whole body',
     cinatra_parse_widget_theme($theme_head_2 . ':root{' . implode(';', array_slice($theme_decls, 1)) . "}\n" . $theme_dark_rule) === []);
-check('a dark value that is not #rrggbb refuses the whole body',
-    cinatra_parse_widget_theme(str_replace('#202020', 'red', $theme_good_2)) === []
-    && cinatra_parse_widget_theme(str_replace('#202020', '#FFFFFF', $theme_good_2)) === []);
-check('a name twice in the dark rule refuses the whole body',
-    cinatra_parse_widget_theme(str_replace('}}', ';--cinatra-widget-surface:#303030}}', $theme_good_2)) === []);
+check('a dark value that is not #rrggbb keeps the light values and drops every dark value',
+    cinatra_parse_widget_theme(str_replace('#202020', 'red', $theme_good_2)) === $parsed
+    && cinatra_parse_widget_theme(str_replace('#202020', '#FFFFFF', $theme_good_2)) === $parsed
+    && cinatra_parse_widget_theme(str_replace('#202020', '#fff', $theme_good_2)) === $parsed
+    && cinatra_parse_widget_theme(str_replace('#202020', 'rgb(0,0,0)', $theme_good_2)) === $parsed
+    && cinatra_parse_widget_theme(str_replace('#202020', 'red</style><script>alert(1)</script>', $theme_good_2)) === $parsed);
+check('a name twice in the dark rule keeps the light values and drops every dark value',
+    cinatra_parse_widget_theme(str_replace('}}', ';--cinatra-widget-surface:#303030}}', $theme_good_2)) === $parsed);
+check('a light value that is not #rrggbb, or a name twice in the light rule, still refuses the whole format 2 body',
+    cinatra_parse_widget_theme(str_replace('#101010', 'red', $theme_good_2)) === []
+    && cinatra_parse_widget_theme(str_replace("}\n@media", ";--cinatra-widget-surface:#303030}\n@media", $theme_good_2)) === []);
+check('an empty dark rule keeps the light values; a dark rule with a brace refuses the whole body',
+    cinatra_parse_widget_theme($theme_head_2 . ':root{' . implode(';', $theme_decls) . "}\n"
+        . "@media (prefers-color-scheme: dark){:root{}}\n") === $parsed
+    && cinatra_parse_widget_theme(str_replace('}}', '}x{}}', $theme_good_2)) === []);
 check('format 2 without the dark rule, and format 1 with it, are refused',
     cinatra_parse_widget_theme($theme_head_2 . ':root{' . implode(';', $theme_decls) . "}\n") === []
     && cinatra_parse_widget_theme($theme_good . $theme_dark_rule) === []);
@@ -496,6 +506,12 @@ check('the dark rule covers the button, its hover, the notice and its two inks',
     && strpos($theme_dark_block, '#cw-fallback-error {') !== false
     && strpos($theme_dark_block, '#cw-fallback-error .cw-fe-close {') !== false
     && strpos($theme_dark_block, '#cw-fallback-error .cw-fe-msg {') !== false);
+// The other literals of the style sheet are the black of its box shadows.
+// They are not theme values; no other colour literal may appear.
+preg_match_all('/#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\s*\(/i', $theme_light_code, $theme_light_lits);
+preg_match_all('/box-shadow: (?:-?[0-9.]+(?:px)? ){2,4}rgba\(0, 0, 0, 0?\.[0-9]+\);/', $theme_light_code, $theme_shadows);
+check('outside the dark rule the only colour literals are the black of the two box shadows',
+    count($theme_shadows[0]) === 2 && count($theme_light_lits[0]) === 2);
 check('the fallback style sheet reads the widget theme with a system colour fallback',
     preg_match_all('/var\(--cinatra-widget-[a-z-]+, [A-Za-z]+\)/', $theme_light_code) >= 8);
 check('the plugin file defines no theme colour constant',
