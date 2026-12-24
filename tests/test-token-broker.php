@@ -308,14 +308,55 @@ check('an empty body, an HTML page and a body over the size bound are refused',
     && cinatra_parse_widget_theme('<!doctype html><html></html>') === []
     && cinatra_parse_widget_theme($theme_good . str_repeat(' ', CINATRA_WIDGET_THEME_MAX_BYTES)) === []);
 
+echo "Test: the parser takes format 2: the light rule, then the dark rule\n";
+$theme_dark_roles = cinatra_widget_theme_dark_roles();
+check('each dark name is its light name with the dark prefix',
+    $theme_dark_roles === array_map(static function ($r) { return str_replace('--cinatra-widget-', '--cinatra-widget-dark-', $r); }, $theme_roles));
+$theme_dark_decls = [];
+foreach ($theme_roles as $i => $role) {
+    $theme_dark_decls[] = $role . ':#' . str_pad(dechex(0x202020 + $i), 6, '0', STR_PAD_LEFT);
+}
+$theme_head_2 = "/* cinatra-widget-theme format=2 pack=neutral mode=light,dark */\n";
+$theme_dark_rule = '@media (prefers-color-scheme: dark){:root{' . implode(';', $theme_dark_decls) . "}}\n";
+$theme_good_2 = $theme_head_2 . ':root{' . implode(';', $theme_decls) . "}\n" . $theme_dark_rule;
+$parsed_2 = cinatra_parse_widget_theme($theme_good_2);
+check('a good format 2 body gives the eleven light roles and the eleven dark roles',
+    count($parsed_2) === 22 && array_keys($parsed_2) === array_merge($theme_roles, $theme_dark_roles));
+check('the light values of format 2 are the values of the light rule',
+    array_intersect_key($parsed_2, $parsed) === $parsed);
+check('each dark value is under its dark name',
+    $parsed_2['--cinatra-widget-dark-surface'] === '#202020' && $parsed_2['--cinatra-widget-dark-logo'] === '#2a2a2a');
+check('a dark rule without one role keeps the light values and drops every dark value',
+    cinatra_parse_widget_theme($theme_head_2 . ':root{' . implode(';', $theme_decls) . "}\n"
+        . '@media (prefers-color-scheme: dark){:root{' . implode(';', array_slice($theme_dark_decls, 1)) . "}}\n") === $parsed);
+check('a role this plugin does not know is left out of the dark rule too',
+    cinatra_parse_widget_theme(str_replace('}}', ';--cinatra-widget-future-role:#abcdef}}', $theme_good_2)) === $parsed_2);
+check('a light rule without one role refuses the whole body',
+    cinatra_parse_widget_theme($theme_head_2 . ':root{' . implode(';', array_slice($theme_decls, 1)) . "}\n" . $theme_dark_rule) === []);
+check('a dark value that is not #rrggbb refuses the whole body',
+    cinatra_parse_widget_theme(str_replace('#202020', 'red', $theme_good_2)) === []
+    && cinatra_parse_widget_theme(str_replace('#202020', '#FFFFFF', $theme_good_2)) === []);
+check('a name twice in the dark rule refuses the whole body',
+    cinatra_parse_widget_theme(str_replace('}}', ';--cinatra-widget-surface:#303030}}', $theme_good_2)) === []);
+check('format 2 without the dark rule, and format 1 with it, are refused',
+    cinatra_parse_widget_theme($theme_head_2 . ':root{' . implode(';', $theme_decls) . "}\n") === []
+    && cinatra_parse_widget_theme($theme_good . $theme_dark_rule) === []);
+check('a dark rule that closes and opens markup, and text after it, are refused',
+    cinatra_parse_widget_theme(str_replace('}}', '}}</style><script>alert(1)</script>', $theme_good_2)) === []
+    && cinatra_parse_widget_theme($theme_good_2 . 'x') === []
+    && cinatra_parse_widget_theme(str_replace('(prefers-color-scheme: dark)', 'print', $theme_good_2)) === []);
+check('a version this plugin does not know is refused',
+    cinatra_parse_widget_theme(str_replace('format=2', 'format=3', $theme_good_2)) === []);
+check('the format 2 body is under the size bound', strlen($theme_good_2) <= CINATRA_WIDGET_THEME_MAX_BYTES);
+
 echo "Test: the server reads the theme with a GET that carries no credential and follows no redirect\n";
 reset_fixture();
 $GLOBALS['cinatra_test']['remote_post'] = ['response' => ['code' => 200], 'body' => $theme_good];
 $theme = cinatra_widget_theme();
 $theme_calls = $GLOBALS['cinatra_test']['remote_post_calls'];
 check('the read gives the parsed map', $theme === $parsed);
-check('one request, to the theme path of the configured instance',
-    count($theme_calls) === 1 && $theme_calls[0]['url'] === 'https://app.cinatra.ai/embed/widget-theme.css');
+check('one request, to the theme path of the configured instance, asking for format 2',
+    count($theme_calls) === 1 && $theme_calls[0]['url'] === 'https://app.cinatra.ai/embed/widget-theme.css?format=2');
 check('the request is a GET', ($theme_calls[0]['args']['method'] ?? '') === 'GET');
 check('the request follows no redirect', ($theme_calls[0]['args']['redirection'] ?? null) === 0);
 check('the request bounds the response size and the wait',
@@ -343,6 +384,18 @@ check('one inline rule on the widget host and the fallback chrome, not on :root'
 check('the rule holds exactly the eleven roles',
     preg_match('/^#cinatra-root,#cw-fallback-btn,#cw-fallback-error\{(?:--cinatra-widget-[a-z-]+:#[0-9a-f]{6};?){11}\}$/', $theme_inline[0]) === 1);
 check('the enqueue made no second request', count($GLOBALS['cinatra_test']['remote_post_calls']) === 1);
+
+echo "Test: a format 2 read prints the dark values under their dark names\n";
+reset_fixture();
+$GLOBALS['cinatra_test']['remote_post'] = ['response' => ['code' => 200], 'body' => $theme_good_2];
+check('the read gives the light and the dark map', cinatra_widget_theme() === $parsed_2);
+cinatra_enqueue_widget();
+$theme_inline_2 = $GLOBALS['cinatra_test']['inline_styles']['cinatra-fallback'] ?? [];
+check('one inline rule with the eleven light roles, then the eleven dark roles',
+    count($theme_inline_2) === 1
+    && preg_match('/^#cinatra-root,#cw-fallback-btn,#cw-fallback-error\{(?:--cinatra-widget-[a-z-]+:#[0-9a-f]{6};){11}(?:--cinatra-widget-dark-[a-z-]+:#[0-9a-f]{6};?){11}\}$/', $theme_inline_2[0]) === 1
+    && strpos($theme_inline_2[0], '--cinatra-widget-dark-surface:#202020') !== false
+    && strpos($theme_inline_2[0], '@media') === false);
 
 echo "Test: a failed read prints nothing and is not repeated on the next page\n";
 foreach ([
@@ -387,6 +440,15 @@ $theme_partial = $parsed;
 unset($theme_partial['--cinatra-widget-logo']);
 $GLOBALS['cinatra_test']['transients'][$theme_cache_key] = $theme_partial;
 check('a cached map without one role: nothing is printed', cinatra_widget_theme_css() === '');
+$GLOBALS['cinatra_test']['transients'][$theme_cache_key] = array_merge($parsed, ['--cinatra-widget-dark-surface' => '#202020']);
+check('a cached map with only some dark roles: the light rule is printed, no dark value',
+    strpos(cinatra_widget_theme_css(), '#cinatra-root,') === 0 && strpos(cinatra_widget_theme_css(), '-dark-') === false);
+$theme_bad_dark = $parsed_2;
+$theme_bad_dark['--cinatra-widget-dark-logo'] = 'red;}</style>';
+$GLOBALS['cinatra_test']['transients'][$theme_cache_key] = $theme_bad_dark;
+check('a cached dark value that is not a colour: no dark value is printed',
+    strpos(cinatra_widget_theme_css(), '#cinatra-root,') === 0 && strpos(cinatra_widget_theme_css(), '-dark-') === false
+    && strpos(cinatra_widget_theme_css(), '</style>') === false);
 $GLOBALS['cinatra_test']['transients'][$theme_cache_key] = array_merge($parsed, ['--not-a-role' => '#654321']);
 check('a name outside the list is never printed',
     strpos(cinatra_widget_theme_css(), '--not-a-role') === false && strpos(cinatra_widget_theme_css(), '#cinatra-root,') === 0);
@@ -400,10 +462,42 @@ check('no URL: no theme and no request',
 echo "Test: the plugin holds no colour literal for the chrome\n";
 $theme_css_file = (string) file_get_contents(__DIR__ . '/../assets/cinatra-fallback.css');
 $theme_css_code = preg_replace('#/\*.*?\*/#s', '', $theme_css_file);
-check('the fallback style sheet has no hex colour',
-    preg_match('/#[0-9a-fA-F]{3,8}\b/', (string) $theme_css_code) === 0);
+// The one place for a literal: the dark rule, where each colour reads the
+// dark value of the instance and falls back to the stock neutral dark value.
+// Those stock values are the values of the dark rule of the widget script.
+$theme_dark_block = '';
+if (preg_match('/@media \(prefers-color-scheme: dark\) \{((?:[^{}]*\{[^{}]*\})+)\s*\}/', (string) $theme_css_code, $theme_dark_m) === 1) {
+    $theme_dark_block = $theme_dark_m[0];
+}
+$theme_light_code = str_replace($theme_dark_block, '', (string) $theme_css_code);
+check('the fallback style sheet has no hex colour outside its one dark rule',
+    $theme_dark_block !== ''
+    && substr_count((string) $theme_css_code, '@media') === 1
+    && preg_match('/#[0-9a-fA-F]{3,8}\b/', $theme_light_code) === 0);
+$theme_widget_js = (string) file_get_contents(__DIR__ . '/../assets/cinatra-widget.js');
+preg_match_all('/(--cinatra-widget-[a-z-]+): var\(--cinatra-widget-dark-([a-z-]+), (#[0-9a-f]{6})\)/', $theme_widget_js, $theme_js_dark, PREG_SET_ORDER);
+$theme_stock_dark = [];
+foreach ($theme_js_dark as $theme_js_m) {
+    $theme_stock_dark['--cinatra-widget-dark-' . $theme_js_m[2]] = $theme_js_m[3];
+}
+preg_match_all('/(?:background-color|color|border-color): ([^;]+);/', $theme_dark_block, $theme_fb_vals);
+$theme_fb_ok = count($theme_fb_vals[1]) >= 8 && count($theme_stock_dark) === 11;
+foreach ($theme_fb_vals[1] as $theme_fb_val) {
+    if (preg_match('/^var\((--cinatra-widget-dark-[a-z-]+), (#[0-9a-f]{6})\)$/', $theme_fb_val, $theme_fb_m) !== 1
+        || ($theme_stock_dark[$theme_fb_m[1]] ?? '') !== $theme_fb_m[2]) {
+        $theme_fb_ok = false;
+    }
+}
+check('in the dark rule each colour reads a dark role, with the stock dark value of the widget script as fallback',
+    $theme_fb_ok && preg_match_all('/#[0-9a-f]{6}/', $theme_dark_block) === count($theme_fb_vals[1]));
+check('the dark rule covers the button, its hover, the notice and its two inks',
+    strpos($theme_dark_block, '#cw-fallback-btn {') !== false
+    && strpos($theme_dark_block, '#cw-fallback-btn:hover {') !== false
+    && strpos($theme_dark_block, '#cw-fallback-error {') !== false
+    && strpos($theme_dark_block, '#cw-fallback-error .cw-fe-close {') !== false
+    && strpos($theme_dark_block, '#cw-fallback-error .cw-fe-msg {') !== false);
 check('the fallback style sheet reads the widget theme with a system colour fallback',
-    preg_match_all('/var\(--cinatra-widget-[a-z-]+, [A-Za-z]+\)/', (string) $theme_css_code) >= 8);
+    preg_match_all('/var\(--cinatra-widget-[a-z-]+, [A-Za-z]+\)/', $theme_light_code) >= 8);
 check('the plugin file defines no theme colour constant',
     strpos((string) file_get_contents(__DIR__ . '/../cinatra.php'), 'CINATRA_THEME_') === false);
 

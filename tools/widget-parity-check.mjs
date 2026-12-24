@@ -454,10 +454,11 @@ const ANY_COLOUR_VALUE_RE = /#[0-9a-f]{3,8}(?![0-9a-z_-])|\b(?:rgba?|hsla?|hwb|l
 const SHADOW_VALUE_RE = /^(?:-?[\d.]+(?:px)?\s+){2,4}rgba\(0,0,0,0\.\d+\)$/;
 const styleArray = (code.match(/style\.textContent\s*=\s*\[([\s\S]*?)\]\.join\(/) || [])[1] || "";
 const chromeCssAll = (styleArray.match(/'(?:[^'\\]|\\.)*'/g) || []).map((quoted) => quoted.slice(1, -1)).join("\n");
-// The dark host page (cinatra#3967): ONE rule, `@media (prefers-color-scheme:
-// dark)` on the two top-level boxes, may hold literals, and only as
-// `--cinatra-widget-<role>: #rrggbb` for exactly the roles the sheet reads. It
-// is checked by 0e and taken out of the scan below.
+// The dark host page (cinatra#3967, cinatra#6718): ONE rule, `@media
+// (prefers-color-scheme: dark)` on the two top-level boxes, may hold literals,
+// and only as `--cinatra-widget-<role>: var(--cinatra-widget-dark-<role>,
+// #rrggbb)` for exactly the roles the sheet reads. It is checked by 0e and
+// taken out of the scan below.
 const DARK_BLOCK_RE = /@media \(prefers-color-scheme: dark\) \{\n\s*\.cw-circle, \.cw-widget \{\n([^{}]*)\n\s*\}\n\}/;
 const darkBlockMatch = chromeCssAll.match(DARK_BLOCK_RE);
 const chromeCss = darkBlockMatch ? chromeCssAll.replace(darkBlockMatch[0], "") : chromeCssAll;
@@ -501,26 +502,29 @@ assert(
       : "the chrome no longer reads the `--cinatra-widget-*` properties with a system colour fallback, or the logo no longer takes `currentColor`",
 );
 
-// On a dark host page the chrome takes the dark values of the default theme.
-// The instance serves its theme in light mode only, so the widget carries the
-// dark values of the default pack in one media rule. Each declaration must be a
-// role the light sheet reads, with a lower-case `#rrggbb`; every role is set,
-// so a dark page never mixes a dark ground with a light ink. No other media
-// rule or literal may appear (0d still scans the rest), and the script sets no
-// colour, so CSS alone switches the mode.
+// On a dark host page the chrome takes the dark values of the instance theme.
+// The CMS server prints them on the host element as `--cinatra-widget-dark-*`
+// (widget theme format 2). The widget carries the dark values of the default
+// pack in one media rule, as the fallback when the instance sends no dark
+// value (format 1, or no theme). Each declaration must be a role the light
+// sheet reads, set to the dark property of the SAME role with a lower-case
+// `#rrggbb` fallback; every role is set, so a dark page never mixes a dark
+// ground with a light ink. No other media rule or literal may appear (0d still
+// scans the rest), and the script sets no colour, so CSS alone switches the
+// mode.
 const lightRoles = new Set((chromeCss.match(/var\((--cinatra-widget-[a-z-]+),/g) || []).map((m) => m.slice(4, -1)));
 const darkDecls = darkBlockMatch
   ? darkBlockMatch[1].split(";").map((d) => d.trim()).filter(Boolean)
   : [];
 const darkNames = new Set();
 const badDarkDecls = darkDecls.filter((d) => {
-  const m = d.match(/^(--cinatra-widget-[a-z-]+): (#[0-9a-f]{6})$/);
-  if (!m || !lightRoles.has(m[1]) || darkNames.has(m[1])) return true;
+  const m = d.match(/^(--cinatra-widget-([a-z-]+)): var\(--cinatra-widget-dark-([a-z-]+), (#[0-9a-f]{6})\)$/);
+  if (!m || m[2] !== m[3] || !lightRoles.has(m[1]) || darkNames.has(m[1])) return true;
   darkNames.add(m[1]);
   return false;
 });
 assert(
-  "0e: on a dark host page (prefers-color-scheme) the chrome takes the dark values of the default theme",
+  "0e: on a dark host page (prefers-color-scheme) the chrome takes the dark values of the instance, else of the default theme",
   darkBlockMatch !== null &&
     (chromeCssAll.match(/@media/g) || []).length === 1 &&
     badDarkDecls.length === 0 &&
@@ -529,7 +533,7 @@ assert(
   darkBlockMatch === null
     ? "no `@media (prefers-color-scheme: dark)` rule on `.cw-circle, .cw-widget` in the chrome style sheet"
     : badDarkDecls.length > 0
-      ? `a dark declaration that is not a known role with a #rrggbb value: ${badDarkDecls.slice(0, 3).join(" | ")}`
+      ? `a dark declaration that is not a known role set to its own dark property with a #rrggbb fallback: ${badDarkDecls.slice(0, 3).join(" | ")}`
       : "the dark rule does not set every role the chrome reads, or a second media rule appeared",
 );
 
