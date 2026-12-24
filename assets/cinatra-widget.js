@@ -518,14 +518,16 @@
   //     in currentColor;
   //   - the focus of the launcher and the close control is the focus of Input
   //     and Button: a border in the ring colour (the ring role) and a 3px halo
-  //     of the ring at 30% (the ring-halo role), drawn as the outline.
+  //     of the ring at 30%, drawn as the outline. The halo is composited over
+  //     the ground it sits on: the card (the ring-halo role) for the launcher,
+  //     the header (the ring-halo-header role) for the close control.
   // The header and the frame are parts of the widget, not primitives.
   //
   // COLOURS: each theme colour is a custom property of the widget theme
   // (`--cinatra-widget-*`). The colour literals of this script are the stock
   // dark values of the dark rule (see DARK HOST PAGE), the stock neutral
-  // light values of the three optional roles (ring #44657f, ring-halo
-  // #c7d1d9, edge #f3f3f3) as their fallbacks, and the black of the panel
+  // light values of the optional roles (ring #44657f, ring-halo #c7d1d9,
+  // edge #f3f3f3, ring-halo-header #c0cad2) as their fallbacks, and the black of the panel
   // shadow (two layers of `rgba(0,0,0,0.1)`). The shadow literals are the
   // only colour literals that are not a theme value. The optional roles have
   // a literal fallback because a system colour gives no ring or edge that
@@ -616,7 +618,7 @@
     '  display: flex; align-items: center; justify-content: center; flex-shrink: 0;',
     '}',
     '.cw-close:hover { background-color: var(--cinatra-widget-hover, ButtonFace); color: var(--cinatra-widget-hover-foreground, ButtonText); }',
-    '.cw-close:focus-visible { border-color: var(--cinatra-widget-ring, #44657f); outline: 3px solid var(--cinatra-widget-ring-halo, #c7d1d9); outline-offset: 0; }',
+    '.cw-close:focus-visible { border-color: var(--cinatra-widget-ring, #44657f); outline: 3px solid var(--cinatra-widget-ring-halo-header, #c0cad2); outline-offset: 0; }',
 
     /* Conversation body: the sandboxed embed iframe fills the panel body. */
     '.cw-frame-host { flex: 1; min-height: 0; display: flex; }',
@@ -649,11 +651,12 @@
     '    --cinatra-widget-hover: var(--cinatra-widget-dark-hover, #262626);',
     '    --cinatra-widget-hover-foreground: var(--cinatra-widget-dark-hover-foreground, #fafafa);',
     '    --cinatra-widget-frame: var(--cinatra-widget-dark-frame, #0a0a0a);',
-    '    --cinatra-widget-launcher-border: var(--cinatra-widget-dark-launcher-border, #2e2e2e);',
+    '    --cinatra-widget-launcher-border: var(--cinatra-widget-dark-launcher-border, #232323);',
     '    --cinatra-widget-logo: var(--cinatra-widget-dark-logo, #fafafa);',
     '    --cinatra-widget-ring: var(--cinatra-widget-dark-ring, #8fb0cc);',
     '    --cinatra-widget-ring-halo: var(--cinatra-widget-dark-ring-halo, #3b454d);',
     '    --cinatra-widget-edge: var(--cinatra-widget-dark-edge, #222222);',
+    '    --cinatra-widget-ring-halo-header: var(--cinatra-widget-dark-ring-halo-header, #464f58);',
     '  }',
     '}',
   ].join('\n');

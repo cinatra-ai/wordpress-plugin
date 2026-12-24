@@ -104,6 +104,8 @@
 #cw-fallback-error .cw-fe-msg {
 	margin: 0;
 	font-weight: 500;
+	min-width: 0;
+	overflow-wrap: anywhere;
 }
 
 #cw-fallback-error .cw-fe-close {
@@ -116,6 +118,7 @@
 	display: inline-grid;
 	place-items: center;
 	margin-left: auto;
+	flex-shrink: 0;
 }
 
 #cw-fallback-error .cw-fe-close:focus-visible {
@@ -128,7 +131,7 @@
 	#cw-fallback-btn {
 		background-color: var(--cinatra-widget-dark-frame, #0a0a0a);
 		color: var(--cinatra-widget-dark-logo, #fafafa);
-		border-color: var(--cinatra-widget-dark-launcher-border, #2e2e2e);
+		border-color: var(--cinatra-widget-dark-launcher-border, #232323);
 	}
 
 	#cw-fallback-btn:hover {
