@@ -515,7 +515,8 @@
   //   - the close control is the ghost icon Button, size icon-sm (28px, a 1px
   //     transparent border): the foreground at rest. On hover it takes the
   //     hover ink on the hover-header role: the header ground equals the
-  //     ghost hover ground, so the close hovers as the secondary Button on a
+  //     ghost hover ground (in retro light the two are 1.03:1 apart, which
+  //     does not show either), so the close hovers as the secondary Button on a
   //     muted ground (the ground mixed with 5% foreground). Its glyph is the X of the Toast close: an inline SVG, 13px,
   //     in currentColor;
   //   - the focus of the launcher and the close control is the focus of Input
@@ -580,9 +581,12 @@
     '.cw-circle:hover { background-color: var(--cinatra-widget-hover, ButtonFace); }',
     '.cw-circle:focus-visible { border-color: var(--cinatra-widget-ring, #44657f); outline: 3px solid var(--cinatra-widget-ring-halo, #c7d1d9); outline-offset: 0; }',
 
-    /* Expanded widget: position:fixed container. */
+    /* Expanded widget: position:fixed container. It opens at 580 by 460px and
+       never runs past the viewport: at most the viewport less the anchor inset
+       (24px right, 56px bottom) on the far side as well. */
     '.cw-widget {',
     '  position: fixed; bottom: 56px; right: 24px;',
+    '  max-width: calc(100vw - 48px); max-height: calc(100vh - 112px);',
     '  z-index: 10000000;',
     '}',
 

@@ -24,6 +24,13 @@
  * outline in the ring colour. The message fills the row and wraps a long
  * word (a URL); the close never shrinks.
  *
+ * Host rules: this chrome is in the document of the host page, so an element
+ * rule of the host (`p`, `button`) reaches it. The rules here are id
+ * selectors, which win over an element selector, and set each property such
+ * a rule changes: the font, size, line height, colour, margin and padding of
+ * the notice text, and the box, minimum size, padding, margin and shadow of
+ * the two buttons. No rule needs !important.
+ *
  * Colour literals: the stock dark values in the dark rule, the stock light
  * ring and halo of the focus rules, and the black of the notice shadow
  * (`rgba(0, 0, 0, .1)`). The shadow literal is the only colour literal that is
@@ -62,6 +69,12 @@
 	z-index: 9999999;
 	transition: background .15s;
 	padding: 0;
+	margin: 0;
+	box-sizing: border-box;
+	min-width: 0;
+	min-height: 0;
+	line-height: 0;
+	box-shadow: none;
 }
 
 #cw-fallback-btn:hover {
@@ -106,7 +119,15 @@
 
 #cw-fallback-error .cw-fe-msg {
 	margin: 0;
+	padding: 0;
+	font-family: Geist, system-ui, sans-serif;
+	font-size: 13px;
+	line-height: 19.5px;
+	font-style: normal;
 	font-weight: 500;
+	letter-spacing: normal;
+	text-transform: none;
+	color: inherit;
 	flex: 1;
 	min-width: 0;
 	overflow-wrap: anywhere;
@@ -123,6 +144,13 @@
 	display: inline-grid;
 	place-items: center;
 	flex-shrink: 0;
+	box-sizing: content-box;
+	width: 13px;
+	height: 13px;
+	min-width: 0;
+	min-height: 0;
+	line-height: 0;
+	box-shadow: none;
 }
 
 #cw-fallback-error .cw-fe-close:focus-visible {

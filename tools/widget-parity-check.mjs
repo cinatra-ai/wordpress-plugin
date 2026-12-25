@@ -639,7 +639,8 @@ const TOAST_CLOSE = {
   opacity: "0.55", display: "inline-grid", "place-items": "center", "flex-shrink": "0",
   ...HOST_BUTTON_RESET, "box-sizing": "content-box", width: "13px", height: "13px",
 };
-// The header ground equals the ghost hover ground (accent = muted), so the header close hovers as the
+// The header ground equals the ghost hover ground (accent = muted; in retro light they are 1.03:1 apart,
+// which does not show either), so the header close hovers as the
 // stock secondary Button on its muted ground: the ground mixed with 5% foreground (the hover-header role).
 const HEADER_CLOSE_HOVER = {
   "background-color": `var(--cinatra-widget-hover-header,${STOCK_LIGHT["hover-header"]})`,
