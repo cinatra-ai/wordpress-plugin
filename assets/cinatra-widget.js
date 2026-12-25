@@ -1297,8 +1297,11 @@
       return; // schema-reject
     }
     if (userResizedPanel) return; // a manual drag pins the height
-    var HEADER_H = 53; // 12px padding twice, the 28px close, the 1px bottom edge
-    var clamped = Math.max(MIN_PANEL_HEIGHT, Math.min(height + HEADER_H, maxPanelHeight()));
+    // The chrome around the frame: the 53px header (12px padding twice, the
+    // 28px close, its 1px bottom edge) and the 1px edge of the border-box
+    // panel, top and bottom.
+    var CHROME_H = 55;
+    var clamped = Math.max(MIN_PANEL_HEIGHT, Math.min(height + CHROME_H, maxPanelHeight()));
     currentPanelHeight = clamped;
     setWidgetSize();
   }
