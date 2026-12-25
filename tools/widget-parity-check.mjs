@@ -444,6 +444,31 @@ assert(
 // `box-shadow`, and it is allowed in that property only. Outside the style
 // sheet, script code sets no colour through `.style` and holds no colour
 // function or hex colour at all.
+// Three theme references have a literal fallback: the optional roles ring,
+// ring-halo and edge fall back to their stock neutral light value (STOCK_LIGHT)
+// and to nothing else. A system colour has no ring or edge that reads on its
+// ground, and an instance released before these roles sends none, so the
+// chrome keeps the values of the default theme. Each may stand only in a
+// colour property.
+const STOCK_LIGHT = {
+  ring: "#44657f", "ring-halo": "#c7d1d9", edge: "#f3f3f3", "ring-halo-header": "#c0cad2", "hover-header": "#e7e7e7",
+};
+const STOCK_DARK = {
+  ring: "#8fb0cc", "ring-halo": "#323c44", edge: "#222222", "ring-halo-header": "#464f58", "hover-header": "#2f2f2f",
+};
+// The colour properties where each stock reference may stand.
+const STOCK_PROPS = {
+  ring: ["border-color", "outline"], "ring-halo": ["outline", "outline-color"], edge: ["border", "border-color"],
+  "ring-halo-header": ["outline", "outline-color"], "hover-header": ["background-color"],
+};
+const STOCK_REFS = Object.entries(STOCK_LIGHT).map(([role, hex]) => [`var(--cinatra-widget-${role}, ${hex})`, STOCK_PROPS[role]]);
+const STOCK_RING = STOCK_LIGHT.ring;
+const STOCK_HALO = STOCK_LIGHT["ring-halo"];
+const STOCK_EDGE = STOCK_LIGHT.edge;
+const STOCK_HALO_HEADER = STOCK_LIGHT["ring-halo-header"];
+// The outline Button draws its border over the background: in dark, white at
+// 10% over the dark background, not over the card.
+const STOCK_DARK_LAUNCHER_EDGE = "#232323";
 const THEME_REF_RE = /var\(--cinatra-widget-[a-z-]+, (?:Canvas|CanvasText|ButtonFace|ButtonText|ButtonBorder)\)/g;
 const COLOUR_PROPS = new Set([
   "color", "background", "background-color", "background-image", "border", "border-top", "border-right",
@@ -473,9 +498,12 @@ for (const ruleBody of chromeCss.match(/\{[^}]*\}/g) || []) {
     if (prop === "box-shadow") {
       if (!value.split(/,(?![^(]*\))/).every((layer) => SHADOW_VALUE_RE.test(layer.trim()))) badColourDecls.push(decl.trim());
     } else if (COLOUR_PROPS.has(prop)) {
-      const rest = value.replace(THEME_REF_RE, () => { themeRefs++; return ""; });
+      const stockFree = STOCK_REFS.reduce((v, [ref, props]) => (props.includes(prop) ? v.split(ref).join(" ") : v), value);
+      const rest = stockFree.replace(THEME_REF_RE, () => { themeRefs++; return ""; });
       const restTokens = rest.trim().split(/\s+/).filter(Boolean);
-      if (prop === "background" ? rest.trim() !== "none" : !restTokens.every((t) => /^(?:none|solid|0|\d+(?:\.\d+)?px)$/.test(t))) {
+      // A border may be transparent (the ghost icon Button); no other slot may.
+      const okToken = (t) => /^(?:none|solid|0|\d+(?:\.\d+)?px)$/.test(t) || (t === "transparent" && /^border/.test(prop));
+      if (prop === "background" ? rest.trim() !== "none" : !restTokens.every(okToken)) {
         badColourDecls.push(decl.trim());
       }
     } else if (ANY_COLOUR_VALUE_RE.test(value)) {
@@ -548,16 +576,30 @@ assert(
 // The chrome is drawn from the primitives of the application components page
 // of the default theme. A part that is a primitive takes the values of the
 // primitive, in the script and in the fallback style sheet alike:
-//   - launcher and fallback button: the outline icon Button, 32px, the one
-//     border colour at 1px, no shadow; the round shape is new (AC has no
-//     floating action button);
+//   - launcher and fallback button: the outline icon Button, the one border
+//     colour at 1px, the background colour (the frame role, AC .btn outline);
+//     the round shape is new (AC has no floating action button). New:
+//     60px with a 28px mark, 24px from the bottom and the
+//     right, with the launcher shadow (0 4px 16px, black at 18%);
 //   - open panel: the Popover surface, the 2xl radius (18px) and the large
-//     shadow; the ring takes the one border role of the widget theme;
-//   - fallback notice: the Toast, the 2xl radius, 16px padding, 13px text and
-//     the toast shadow;
-//   - both close controls: ONE ghost icon Button (icon-sm, 28px): the
-//     foreground at rest, the hover ground and ink, and a 3px focus ring.
-// Each focus ring takes the border role: the widget theme has no ring role.
+//     shadow; its edge is the Popover ring, the foreground at 5% (the edge
+//     role), never the border role;
+//   - fallback notice: the Toast, the 2xl radius, 16px padding, 13px text,
+//     the toast shadow, one flex row (icon, message in weight 500, close);
+//   - header close: the ghost icon Button (icon-sm, 28px, a 1px transparent
+//     border): the foreground at rest, the hover ground and ink;
+//   - notice close: the bare close of the Toast: no ground, no border, no
+//     padding, currentColor at 0.55 opacity, no hover rule;
+//   - both close glyphs: the X of the Toast close, an inline SVG of 13px.
+// The focus of the launcher, the fallback button and the header close is the
+// focus of Input and Button: a border in the ring role and a 3px outline in
+// the ring-halo role, with the stock neutral values as fallback; in dark, the
+// dark roles with the stock dark values. The header close sits on the header,
+// so its halo is the ring-halo-header role (the ring at 30% over the header).
+// The notice close, which has no border, takes full opacity and a 1px outline
+// in the ring role. No focus rule reads the border role. The notice message
+// wraps a long word (min-width 0, overflow-wrap anywhere) and the close never
+// shrinks, so the close stays in the box.
 const normCss = (v) => v.replace(/\s+/g, " ").replace(/\(\s*/g, "(").replace(/\s*\)/g, ")")
   .replace(/\s*,\s*/g, ",").replace(/(^|[\s,(])\.(\d)/g, "$10.$2").trim();
 function rulesOf(css) {
@@ -577,43 +619,92 @@ function rulesOf(css) {
 const chromeRules = rulesOf(chromeCss);
 const fallbackRules = rulesOf(fallbackLightCss);
 const fallbackDarkRules = rulesOf(fallbackDarkCss);
-const RING = { outline: "3px solid var(--cinatra-widget-border,ButtonBorder)", "outline-offset": "0" };
+const RING = {
+  "border-color": `var(--cinatra-widget-ring,${STOCK_RING})`,
+  outline: `3px solid var(--cinatra-widget-ring-halo,${STOCK_HALO})`, "outline-offset": "0",
+};
 const GHOST_ICON = {
-  width: "28px", height: "28px", padding: "0", border: "none", "border-radius": "18px", background: "none",
-  color: "var(--cinatra-widget-foreground,CanvasText)", "font-size": "20px", "line-height": "1",
+  width: "28px", height: "28px", padding: "0", border: "1px solid transparent", "box-sizing": "border-box",
+  "border-radius": "18px", background: "none", color: "var(--cinatra-widget-foreground,CanvasText)",
 };
-const GHOST_ICON_HOVER = {
-  "background-color": "var(--cinatra-widget-hover,ButtonFace)", color: "var(--cinatra-widget-hover-foreground,ButtonText)",
+// The notice and the fallback button are in the document of the host page, so an element
+// rule of the host (`p`, `button`) reaches them. Their own rules (id selectors, which win over
+// an element selector) set each property such a rule changes: the font, size, line height,
+// colour and margin of the text, and the minimum size, padding and box of the buttons.
+const HOST_BUTTON_RESET = { "min-width": "0", "min-height": "0", "line-height": "0", "box-shadow": "none" };
+// The 13px glyph keeps its look; 5.5px padding gives a 24 by 24 hit area (WCAG 2.5.8),
+// and the same negative margin on every side keeps the layout of a 13px box: the close
+// takes 13px of the row, as the Toast close does (the message fills the row, AC error toast).
+const TOAST_CLOSE = {
+  background: "none", border: "0", padding: "5.5px", margin: "-5.5px", color: "currentColor",
+  opacity: "0.55", display: "inline-grid", "place-items": "center", "flex-shrink": "0",
+  ...HOST_BUTTON_RESET, "box-sizing": "content-box", width: "13px", height: "13px",
 };
+// The header ground equals the ghost hover ground (accent = muted; in retro light they are 1.03:1 apart,
+// which does not show either), so the header close hovers as the
+// stock secondary Button on its muted ground: the ground mixed with 5% foreground (the hover-header role).
+const HEADER_CLOSE_HOVER = {
+  "background-color": `var(--cinatra-widget-hover-header,${STOCK_LIGHT["hover-header"]})`,
+  color: "var(--cinatra-widget-hover-foreground,ButtonText)",
+};
+// The launcher and the fallback button sit on the host page: their halo (ring-halo) is the ring at 30%
+// over the page. The header close sits on the header ground: its halo is the ring at 30% over the header.
+const HEADER_CLOSE_FOCUS = {
+  "border-color": `var(--cinatra-widget-ring,${STOCK_RING})`,
+  outline: `3px solid var(--cinatra-widget-ring-halo-header,${STOCK_HALO_HEADER})`, "outline-offset": "0",
+};
+const TOAST_CLOSE_FOCUS = { opacity: "1", outline: `1px solid var(--cinatra-widget-ring,${STOCK_RING})`, "outline-offset": "0" };
+const LAUNCHER_SHADOW = "0 4px 16px rgba(0,0,0,0.18)";
 const OUTLINE_ICON = {
-  width: "32px", height: "32px", "border-radius": "9999px",
+  position: "fixed", bottom: "24px", right: "24px", "box-shadow": LAUNCHER_SHADOW,
+  width: "60px", height: "60px", "border-radius": "9999px",
   border: "1px solid var(--cinatra-widget-launcher-border,ButtonBorder)",
-  "background-color": "var(--cinatra-widget-launcher,ButtonFace)",
+  "background-color": "var(--cinatra-widget-frame,ButtonFace)",
 };
 const PRIMITIVE_PARTS = [
-  ["launcher", chromeRules, ".cw-circle", OUTLINE_ICON, ["box-shadow"]],
+  ["launcher", chromeRules, ".cw-circle", OUTLINE_ICON, []],
+  ["launcher mark", chromeRules, ".cw-circle svg", { width: "28px", height: "28px" }, []],
   ["launcher on hover", chromeRules, ".cw-circle:hover", { "background-color": "var(--cinatra-widget-hover,ButtonFace)" }, []],
   ["launcher focus ring", chromeRules, ".cw-circle:focus-visible", RING, []],
-  ["fallback button", fallbackRules, "#cw-fallback-btn", OUTLINE_ICON, ["box-shadow"]],
+  ["fallback button", fallbackRules, "#cw-fallback-btn", OUTLINE_ICON, []],
+  ["fallback button mark", fallbackRules, "#cw-fallback-btn svg", { width: "28px", height: "28px" }, []],
+  ["fallback button against host button rules", fallbackRules, "#cw-fallback-btn", {
+    ...HOST_BUTTON_RESET, "box-sizing": "border-box", padding: "0", margin: "0", "box-shadow": LAUNCHER_SHADOW,
+  }, []],
   ["fallback button on hover", fallbackRules, "#cw-fallback-btn:hover", { "background-color": "var(--cinatra-widget-hover,ButtonFace)" }, []],
   ["fallback button focus ring", fallbackRules, "#cw-fallback-btn:focus-visible", RING, []],
   ["panel (Popover)", chromeRules, ".cw-panel", {
-    "border-radius": "18px", border: "1px solid var(--cinatra-widget-border,ButtonBorder)",
+    "border-radius": "18px", border: `1px solid var(--cinatra-widget-edge,${STOCK_EDGE})`,
     "box-shadow": "0 10px 15px -3px rgba(0,0,0,0.1),0 4px 6px -4px rgba(0,0,0,0.1)",
     "background-color": "var(--cinatra-widget-surface,Canvas)",
   }, []],
   ["fallback notice (Toast)", fallbackRules, "#cw-fallback-error", {
+    position: "fixed", bottom: "96px", right: "24px",
     "box-sizing": "border-box", width: "280px",
     "border-radius": "18px", border: "1px solid var(--cinatra-widget-border,ButtonBorder)", padding: "16px",
     "box-shadow": "0 4px 12px rgba(0,0,0,0.1)", "background-color": "var(--cinatra-widget-surface,Canvas)",
     font: "13px/19.5px Geist,system-ui,sans-serif",
   }, []],
   ["header close", chromeRules, ".cw-close", GHOST_ICON, []],
-  ["header close on hover", chromeRules, ".cw-close:hover", GHOST_ICON_HOVER, []],
-  ["header close focus ring", chromeRules, ".cw-close:focus-visible", RING, []],
-  ["notice close", fallbackRules, "#cw-fallback-error .cw-fe-close", GHOST_ICON, []],
-  ["notice close on hover", fallbackRules, "#cw-fallback-error .cw-fe-close:hover", GHOST_ICON_HOVER, []],
-  ["notice close focus ring", fallbackRules, "#cw-fallback-error .cw-fe-close:focus-visible", RING, []],
+  ["header close on hover", chromeRules, ".cw-close:hover", HEADER_CLOSE_HOVER, []],
+  ["header close focus ring", chromeRules, ".cw-close:focus-visible", HEADER_CLOSE_FOCUS, []],
+  ["notice row", fallbackRules, "#cw-fallback-error .cw-fe-row", { display: "flex", "align-items": "center", gap: "6px" }, []],
+  ["notice icon", fallbackRules, "#cw-fallback-error .cw-fe-icon", {
+    width: "14px", height: "14px", "flex-shrink": "0", color: "var(--cinatra-widget-muted-foreground,CanvasText)",
+  }, []],
+  // A long message (a URL) wraps inside the row and never pushes the close out of the box.
+  ["notice message", fallbackRules, "#cw-fallback-error .cw-fe-msg", {
+    margin: "0", padding: "0", "font-family": "Geist,system-ui,sans-serif", "font-size": "13px", "line-height": "19.5px",
+    "font-style": "normal", "font-weight": "500", "letter-spacing": "normal", "text-transform": "none", color: "inherit",
+    flex: "1", "min-width": "0", "overflow-wrap": "anywhere",
+  }, []],
+  ["notice close (Toast close)", fallbackRules, "#cw-fallback-error .cw-fe-close", TOAST_CLOSE, ["border-radius"]],
+  // The panel opens at 580 by 460px, 24px from the right and 12px above the launcher (bottom 24 + 60
+  // + 12 = 96px). It never runs past the viewport: at most the viewport less 24px on each side.
+  ["open panel fits the viewport", chromeRules, ".cw-widget", {
+    position: "fixed", bottom: "96px", right: "24px", "max-width": "calc(100vw - 48px)", "max-height": "calc(100vh - 120px)",
+  }, []],
+  ["notice close focus", fallbackRules, "#cw-fallback-error .cw-fe-close:focus-visible", TOAST_CLOSE_FOCUS, []],
 ];
 const primitiveMisses = [];
 for (const [part, rules, sel, want, absent] of PRIMITIVE_PARTS) {
@@ -634,11 +725,69 @@ const stockDark = new Map(darkDecls.map((d) => d.match(/^(--cinatra-widget-[a-z-
 const DARK_PROP = { border: "border-color", outline: "outline-color", background: "background-color" };
 for (const [sel, decls] of fallbackRules) {
   for (const [prop, value] of decls) {
-    for (const m of value.matchAll(/var\((--cinatra-widget-([a-z-]+)),[A-Za-z]+\)/g)) {
+    for (const m of value.matchAll(/var\((--cinatra-widget-([a-z-]+)),(?:[A-Za-z]+|#[0-9a-f]{6})\)/g)) {
       const darkProp = DARK_PROP[prop] || prop;
       const want = `var(--cinatra-widget-dark-${m[2]},${stockDark.get(m[1]) || "?"})`;
       const got = (fallbackDarkRules.get(sel) || new Map()).get(darkProp);
       if (got !== want) primitiveMisses.push(`fallback dark rule: \`${sel}\` ${darkProp} is \`${got}\`, want \`${want}\``);
+    }
+  }
+}
+// The optional roles: the dark rule of the script gives their stock dark
+// values; no focus rule of either sheet reads the border role (light or
+// dark); the notice close has no hover rule (the Toast close has none); the
+// launcher role is read nowhere (the launcher takes the background colour).
+for (const [role, hex] of Object.entries(STOCK_DARK)) {
+  if (stockDark.get(`--cinatra-widget-${role}`) !== hex) {
+    primitiveMisses.push(`dark rule: ${role} falls back to \`${stockDark.get(`--cinatra-widget-${role}`)}\`, the stock dark value is \`${hex}\``);
+  }
+}
+if (stockDark.get("--cinatra-widget-launcher-border") !== STOCK_DARK_LAUNCHER_EDGE) {
+  primitiveMisses.push(`dark rule: the launcher edge falls back to \`${stockDark.get("--cinatra-widget-launcher-border")}\`, the outline Button gives \`${STOCK_DARK_LAUNCHER_EDGE}\``);
+}
+if (fallbackRules.has("#cw-fallback-error .cw-fe-close:hover")) primitiveMisses.push("notice close: a hover rule, the Toast close has none");
+if (/--cinatra-widget-launcher[,)]/.test(chromeCssAll + fallbackCss)) primitiveMisses.push("the launcher role is read: the launcher takes the background colour (the frame role)");
+// Both close glyphs are the X of the Toast close: 13px, two strokes, no text.
+// The header lockup is the decided horizontal lockup: the mark and the
+// wordmark box at one height (14px), the wordmark in the viewBox of its master
+// (-5.9 -79 357.6 90.2, so 55.5px wide), and the gap between the two boxes
+// 0.328 of the height (4.59px). The ink of the C then starts 6.14px after the
+// mark, and the ink of the wordmark is 52.4 by 10.89px.
+const wordmarkFn = (code.match(/function makeWordmarkSvg\(\) \{[\s\S]*?\n  \}/) || [""])[0];
+if (!/var WORDMARK_VIEWBOX = '-5\.9 -79 357\.6 90\.2';/.test(code) || !/mkSvg\(55\.5, 14, WORDMARK_VIEWBOX\)/.test(wordmarkFn)
+  || (chromeRules.get(".cw-header-left") || new Map()).get("gap") !== "4.59px") {
+  primitiveMisses.push("the header lockup is not the decided lockup (wordmark box 55.5 by 14 in the master viewBox, gap 4.59px)");
+}
+// Auto-grow adds the chrome around the frame to the content height the frame
+// reports: the header (padding top and bottom, the 28px close, its bottom
+// edge) and the 1px edge of the border-box panel, top and bottom. The
+// constant must equal it, so a grown frame is exactly the content height.
+{
+  const head = chromeRules.get(".cw-panel-header") || new Map();
+  const pad = Number(((head.get("padding") || "").match(/^(\d+)px/) || [])[1]);
+  const edge = Number(((head.get("border-bottom") || "").match(/^(\d+)px/) || [])[1]);
+  const closeH = Number(((chromeRules.get(".cw-close") || new Map()).get("height") || "").replace("px", ""));
+  const panelEdge = Number((((chromeRules.get(".cw-panel") || new Map()).get("border") || "").match(/^(\d+)px/) || [])[1]);
+  const boxSizing = (chromeRules.get(".cw-panel") || new Map()).get("box-sizing");
+  const want = 2 * pad + closeH + edge + (boxSizing === "border-box" ? 2 * panelEdge : 0);
+  const got = Number((code.match(/var CHROME_H = (\d+);/) || [])[1]);
+  if (!(want > 0) || got !== want) primitiveMisses.push(`auto-grow: CHROME_H is ${got}, the header and the panel edges are ${want}px`);
+}
+const closeSvgFn = (code.match(/function makeCloseSvg\(\) \{[\s\S]*?\n  \}/) || [""])[0];
+if (!/mkSvg\(13, 13, '0 0 24 24'\)/.test(closeSvgFn) || !closeSvgFn.includes("'M18 6 6 18'") || !closeSvgFn.includes("'m6 6 12 12'")
+  || !/'stroke', 'currentColor'/.test(closeSvgFn) || !/'stroke-width', '2\.4'/.test(closeSvgFn)) {
+  primitiveMisses.push("the header close glyph is not the 13px X of the Toast close (makeCloseSvg)");
+}
+if (!/closeBtn\.appendChild\(makeCloseSvg\(\)\)/.test(code) || /closeBtn\.textContent/.test(code)) {
+  primitiveMisses.push("the header close does not draw makeCloseSvg(), or it draws a text glyph");
+}
+for (const [label, rules] of [["chrome", chromeRules], ["fallback", fallbackRules], ["fallback dark", fallbackDarkRules]]) {
+  for (const [sel, decls] of rules) {
+    if (!sel.includes(":focus-visible")) continue;
+    for (const [prop, value] of decls) {
+      if (prop.startsWith("outline") && /--cinatra-widget-(?:dark-)?border/.test(value)) {
+        primitiveMisses.push(`${label}: \`${sel}\` ${prop} reads the border role, the focus ring takes the ring role`);
+      }
     }
   }
 }

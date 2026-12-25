@@ -2476,10 +2476,18 @@ add_action( 'add_option_cinatra_instance_id', 'cinatra_on_instance_identity_adde
 // the visitor prefers dark (prefers-color-scheme), so this server needs no
 // media query. With format 1 there is no dark value, and the dark chrome
 // shows the stock dark values.
+//
+// THE OPTIONAL ROLES. The instance adds the ring, the ring halo, the panel
+// edge, the halo and the hover over the header in format 2
+// (cinatra_widget_theme_optional_roles()). An instance released before them
+// sends none, and the theme still applies. The focus, the header hover and
+// the panel edge then show the stock neutral values of the style sheet and
+// the script.
 // ---------------------------------------------------------------------------
 
 /**
- * The custom properties of the widget theme that this plugin reads.
+ * The custom properties of the widget theme that this plugin reads and
+ * requires: a mode without each of them is not applied.
  *
  * @return string[] The property names.
  */
@@ -2500,6 +2508,42 @@ function cinatra_widget_theme_roles(): array {
 }
 
 /**
+ * The custom properties of the widget theme that this plugin reads when the
+ * instance sends them. A mode without one of them still applies; the chrome
+ * then uses its own fallback for that role.
+ *
+ * @return string[] The property names.
+ */
+function cinatra_widget_theme_optional_roles(): array {
+	return array(
+		'--cinatra-widget-ring',
+		'--cinatra-widget-ring-halo',
+		'--cinatra-widget-edge',
+		'--cinatra-widget-ring-halo-header',
+		'--cinatra-widget-hover-header',
+	);
+}
+
+/**
+ * The dark name of one role: the role with the prefix `--cinatra-widget-dark-`.
+ *
+ * @param string $role The light name.
+ * @return string The dark name.
+ */
+function cinatra_widget_theme_dark_name( string $role ): string {
+	return '--cinatra-widget-dark-' . substr( $role, strlen( '--cinatra-widget-' ) );
+}
+
+/**
+ * The dark names of the optional roles, in the same order.
+ *
+ * @return string[] The property names.
+ */
+function cinatra_widget_theme_optional_dark_roles(): array {
+	return array_map( 'cinatra_widget_theme_dark_name', cinatra_widget_theme_optional_roles() );
+}
+
+/**
  * The names under which this plugin prints the dark values: each role of
  * cinatra_widget_theme_roles() with the prefix `--cinatra-widget-dark-`, in
  * the same order.
@@ -2507,12 +2551,7 @@ function cinatra_widget_theme_roles(): array {
  * @return string[] The property names.
  */
 function cinatra_widget_theme_dark_roles(): array {
-	return array_map(
-		static function ( string $role ): string {
-			return '--cinatra-widget-dark-' . substr( $role, strlen( '--cinatra-widget-' ) );
-		},
-		cinatra_widget_theme_roles()
-	);
+	return array_map( 'cinatra_widget_theme_dark_name', cinatra_widget_theme_roles() );
 }
 
 /**
@@ -2520,17 +2559,18 @@ function cinatra_widget_theme_dark_roles(): array {
  *
  * A name twice gives null: the values of that mode are refused. A name this
  * plugin does not know is left out, so the instance can add a role. A rule
- * without each role this plugin knows gives an empty map: the values of one
- * mode apply whole or not at all, because a ground of the theme with an ink of
- * the fallback (or the reverse) can be unreadable.
+ * without each required role gives an empty map: the values of one mode apply
+ * whole or not at all, because a ground of the theme with an ink of the
+ * fallback (or the reverse) can be unreadable. An optional role (ring, ring
+ * halo, edge) is taken when it is there; a rule without it still applies.
  *
  * @param string $declarations The text between the braces of the rule, already held to the strict grammar.
- * @return array<string,string>|null Role => `#rrggbb`; empty when a role is absent; null when a name is there twice.
+ * @return array<string,string>|null Role => `#rrggbb`, the required roles then the optional roles present; empty when a required role is absent; null when a name is there twice.
  */
 function cinatra_parse_widget_theme_rule( string $declarations ): ?array {
-	$known  = cinatra_widget_theme_roles();
-	$seen   = array();
-	$values = array();
+	$known = array_merge( cinatra_widget_theme_roles(), cinatra_widget_theme_optional_roles() );
+	$seen  = array();
+	$found = array();
 	foreach ( explode( ';', $declarations ) as $pair ) {
 		list( $name, $hex ) = explode( ':', $pair, 2 );
 		if ( isset( $seen[ $name ] ) ) {
@@ -2538,10 +2578,22 @@ function cinatra_parse_widget_theme_rule( string $declarations ): ?array {
 		}
 		$seen[ $name ] = true;
 		if ( in_array( $name, $known, true ) ) {
-			$values[ $name ] = $hex;
+			$found[ $name ] = $hex;
 		}
 	}
-	return count( $values ) === count( $known ) ? $values : array();
+	$values = array();
+	foreach ( cinatra_widget_theme_roles() as $role ) {
+		if ( ! isset( $found[ $role ] ) ) {
+			return array();
+		}
+		$values[ $role ] = $found[ $role ];
+	}
+	foreach ( cinatra_widget_theme_optional_roles() as $role ) {
+		if ( isset( $found[ $role ] ) ) {
+			$values[ $role ] = $found[ $role ];
+		}
+	}
+	return $values;
 }
 
 /**
@@ -2561,13 +2613,14 @@ function cinatra_parse_widget_theme_rule( string $declarations ): ?array {
  * any other character outside the dark rule give an empty map.
  *
  * The dark values follow the same rule on their own. A dark rule that does
- * not hold each role once as `#rrggbb` (a value of another notation, a name
- * twice, a role absent) drops every dark value, and the light values stay.
+ * not hold each required role once as `#rrggbb` (a value of another
+ * notation, a name twice, a required role absent) drops every dark value, and
+ * the light values stay. Each mode may leave out an optional role.
  * The dark chrome then shows the stock dark values. The dark rule holds no
  * brace and no line end, so the grammar of the body stays anchored.
  *
  * @param string $body The response body.
- * @return array<string,string> Known property name => `#rrggbb`: the light roles, then the dark names when the body has dark values. Empty when the body is refused.
+ * @return array<string,string> Known property name => `#rrggbb`: the light roles (the ring when it is there), then the dark names when the body has dark values. Empty when the body is refused.
  */
 function cinatra_parse_widget_theme( string $body ): array {
 	if ( '' === $body || strlen( $body ) > CINATRA_WIDGET_THEME_MAX_BYTES ) {
@@ -2596,8 +2649,10 @@ function cinatra_parse_widget_theme( string $body ): array {
 	}
 	$values = $light;
 	if ( ! empty( $dark ) ) {
-		foreach ( array_combine( cinatra_widget_theme_roles(), cinatra_widget_theme_dark_roles() ) as $role => $dark_name ) {
-			$values[ $dark_name ] = $dark[ $role ];
+		foreach ( array_merge( cinatra_widget_theme_roles(), cinatra_widget_theme_optional_roles() ) as $role ) {
+			if ( isset( $dark[ $role ] ) ) {
+				$values[ cinatra_widget_theme_dark_name( $role ) ] = $dark[ $role ];
+			}
 		}
 	}
 	return $values;
@@ -2676,7 +2731,9 @@ function cinatra_widget_theme(): array {
  * again here, whatever the cache holds. One light role that is absent or not
  * such a value gives '': the theme applies whole or not at all. The dark
  * names follow the same rule on their own: one bad dark value drops every
- * dark value, and the light rule stays.
+ * dark value, and the light rule stays. An optional role (ring, halo, edge)
+ * that is absent or not such a value is left out alone; the dark optional
+ * roles are printed only with the dark values.
  *
  * @return string The CSS text.
  */
@@ -2694,11 +2751,26 @@ function cinatra_widget_theme_css(): string {
 		return $out;
 	};
 
+	$optional = static function ( array $names ) use ( $values ): array {
+		$out = array();
+		foreach ( $names as $name ) {
+			$hex = $values[ $name ] ?? null;
+			if ( is_string( $hex ) && 1 === preg_match( '/\A#[0-9a-f]{6}\z/', $hex ) ) {
+				$out[] = $name . ':' . $hex;
+			}
+		}
+		return $out;
+	};
+
 	$declarations = $pick( cinatra_widget_theme_roles() );
 	if ( empty( $declarations ) ) {
 		return '';
 	}
-	$declarations = array_merge( $declarations, $pick( cinatra_widget_theme_dark_roles() ) );
+	$declarations = array_merge( $declarations, $optional( cinatra_widget_theme_optional_roles() ) );
+	$dark         = $pick( cinatra_widget_theme_dark_roles() );
+	if ( ! empty( $dark ) ) {
+		$declarations = array_merge( $declarations, $dark, $optional( cinatra_widget_theme_optional_dark_roles() ) );
+	}
 	return '#cinatra-root,#cw-fallback-btn,#cw-fallback-error{' . implode( ';', $declarations ) . '}';
 }
 
@@ -2768,7 +2840,7 @@ function cinatra_enqueue_widget(): void {
 			'cinatraUrl' => rtrim( $url, '/' ),
 			'i18n'       => array(
 				'noUrl'             => __( 'No Cinatra instance URL is configured.', 'cinatra' ),
-				'reachableNoWidget' => __( 'Cinatra is reachable but the widget has not loaded yet. Try refreshing the page.', 'cinatra' ),
+				'reachableNoWidget' => __( 'Cinatra is reachable but the assistant has not loaded yet. Try refreshing the page.', 'cinatra' ),
 				/* translators: %s: instance URL */
 				'unreachable'       => __( 'Cannot reach %s. Check that your Cinatra instance is running.', 'cinatra' ),
 			),
@@ -2842,7 +2914,8 @@ add_action(
 
 		// Markup only — no inline <style>/<script>. Styling comes from the enqueued
 		// cinatra-fallback.css; behaviour from the enqueued cinatra-fallback.js.
-		// The SVG uses currentColor; the style sheet sets the colour from the widget theme.
+		// The SVGs use currentColor; the style sheet sets the colour from the widget theme.
+		// The notice is the Toast: one row with the icon, the message and the X close.
 		echo '<div id="cinatra-root"></div>';
 		?>
 	<button id="cw-fallback-btn" title="<?php echo esc_attr__( 'Cinatra AI Assistant', 'cinatra' ); ?>" aria-label="<?php echo esc_attr__( 'Cinatra AI Assistant', 'cinatra' ); ?>">
@@ -2852,11 +2925,11 @@ add_action(
 		</svg>
 	</button>
 	<div id="cw-fallback-error">
-		<div class="cw-fe-header">
-		<p class="cw-fe-title"><?php echo esc_html__( 'Cinatra is unavailable', 'cinatra' ); ?></p>
-		<button class="cw-fe-close" id="cw-fe-close" aria-label="<?php echo esc_attr__( 'Close', 'cinatra' ); ?>">&times;</button>
-		</div>
+		<div class="cw-fe-row">
+		<svg class="cw-fe-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>
 		<p class="cw-fe-msg" id="cw-fe-msg"><?php echo esc_html__( 'Could not connect to your Cinatra instance.', 'cinatra' ); ?></p>
+		<button type="button" class="cw-fe-close" id="cw-fe-close" aria-label="<?php echo esc_attr__( 'Close', 'cinatra' ); ?>"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+		</div>
 	</div>
 		<?php
 	}

@@ -12,14 +12,31 @@
  * values of the widget script.
  *
  * Primitives: the fallback button is the outline icon Button of the default
- * theme (32px, a 1px border, no shadow; the round shape is new), the notice
- * is the Toast (18px radius, 16px padding, 13px text, the toast shadow), and
- * its close control is the ghost icon Button (28px), the same as the close
- * control of the widget panel. Each focus ring is 3px in the border role.
+ * theme (a 1px border, the background colour; the round shape is new). New:
+ * 60px with a 28px mark, 24px from the bottom and the
+ * right, with the launcher shadow (0 4px 16px, black at 18%); the notice sits
+ * 12px above it (bottom 96px). Its focus is the focus of Input and Button: a border in the
+ * ring colour and a 3px halo of the ring at 30% (the ring and ring-halo
+ * roles, with the stock neutral values #44657f and #c7d1d9 as fallback). The
+ * notice is the Toast: 18px radius, 16px padding, 13px text, the toast
+ * shadow, one row with the icon, the message in weight 500 and the close
+ * control. The close control is the bare 13px X of the Toast at 0.55
+ * opacity, with a 24px hit area (padding, offset by the same negative
+ * margin, so it takes 13px of the row); on focus it is opaque with a 1px
+ * outline in the ring colour. The message fills the row and wraps a long
+ * word (a URL); the close never shrinks.
  *
- * Colour literals: the stock dark values in the dark rule, and the black of
- * the notice shadow (`rgba(0, 0, 0, .1)`). The shadow literal is the only
- * colour literal that is not a theme value.
+ * Host rules: this chrome is in the document of the host page, so an element
+ * rule of the host (`p`, `button`) reaches it. The rules here are id
+ * selectors, which win over an element selector, and set each property such
+ * a rule changes: the font, size, line height, colour, margin and padding of
+ * the notice text, and the box, minimum size, padding, margin and shadow of
+ * the two buttons. No rule needs !important.
+ *
+ * Colour literals: the stock dark values in the dark rule, the stock light
+ * ring and halo of the focus rules, and the black of the two shadows (the
+ * notice and the fallback button). The shadow literals are the only colour
+ * literals that are not theme values.
  *
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -39,12 +56,12 @@
 
 #cw-fallback-btn {
 	position: fixed;
-	bottom: 66px;
-	right: 36px;
-	width: 32px;
-	height: 32px;
+	bottom: 24px;
+	right: 24px;
+	width: 60px;
+	height: 60px;
 	border-radius: 9999px;
-	background-color: var(--cinatra-widget-launcher, ButtonFace);
+	background-color: var(--cinatra-widget-frame, ButtonFace);
 	color: var(--cinatra-widget-logo, ButtonText);
 	border: 1px solid var(--cinatra-widget-launcher-border, ButtonBorder);
 	cursor: pointer;
@@ -54,6 +71,17 @@
 	z-index: 9999999;
 	transition: background .15s;
 	padding: 0;
+	margin: 0;
+	box-sizing: border-box;
+	min-width: 0;
+	min-height: 0;
+	line-height: 0;
+	box-shadow: 0 4px 16px rgba(0, 0, 0, .18);
+}
+
+#cw-fallback-btn svg {
+	width: 28px;
+	height: 28px;
 }
 
 #cw-fallback-btn:hover {
@@ -61,13 +89,14 @@
 }
 
 #cw-fallback-btn:focus-visible {
-	outline: 3px solid var(--cinatra-widget-border, ButtonBorder);
+	border-color: var(--cinatra-widget-ring, #44657f);
+	outline: 3px solid var(--cinatra-widget-ring-halo, #c7d1d9);
 	outline-offset: 0;
 }
 
 #cw-fallback-error {
 	position: fixed;
-	bottom: 110px;
+	bottom: 96px;
 	right: 24px;
 	box-sizing: border-box;
 	width: 280px;
@@ -82,57 +111,66 @@
 	display: none;
 }
 
-#cw-fallback-error .cw-fe-header {
+#cw-fallback-error .cw-fe-row {
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
 	gap: 6px;
-	margin: 0 0 2px;
 }
 
-#cw-fallback-error .cw-fe-title {
-	font-weight: 500;
-	margin: 0;
-}
-
-#cw-fallback-error .cw-fe-close {
-	background: none;
-	border: none;
-	cursor: pointer;
-	width: 28px;
-	height: 28px;
-	padding: 0;
-	border-radius: 18px;
-	font-size: 20px;
-	line-height: 1;
-	color: var(--cinatra-widget-foreground, CanvasText);
-	display: flex;
-	align-items: center;
-	justify-content: center;
+#cw-fallback-error .cw-fe-icon {
+	width: 14px;
+	height: 14px;
 	flex-shrink: 0;
-}
-
-#cw-fallback-error .cw-fe-close:hover {
-	background-color: var(--cinatra-widget-hover, ButtonFace);
-	color: var(--cinatra-widget-hover-foreground, ButtonText);
-}
-
-#cw-fallback-error .cw-fe-close:focus-visible {
-	outline: 3px solid var(--cinatra-widget-border, ButtonBorder);
-	outline-offset: 0;
+	color: var(--cinatra-widget-muted-foreground, CanvasText);
 }
 
 #cw-fallback-error .cw-fe-msg {
 	margin: 0;
-	color: var(--cinatra-widget-muted-foreground, CanvasText);
+	padding: 0;
+	font-family: Geist, system-ui, sans-serif;
 	font-size: 13px;
+	line-height: 19.5px;
+	font-style: normal;
+	font-weight: 500;
+	letter-spacing: normal;
+	text-transform: none;
+	color: inherit;
+	flex: 1;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+#cw-fallback-error .cw-fe-close {
+	background: none;
+	border: 0;
+	padding: 5.5px;
+	margin: -5.5px;
+	cursor: pointer;
+	color: currentColor;
+	opacity: .55;
+	display: inline-grid;
+	place-items: center;
+	flex-shrink: 0;
+	box-sizing: content-box;
+	width: 13px;
+	height: 13px;
+	min-width: 0;
+	min-height: 0;
+	line-height: 0;
+	box-shadow: none;
+}
+
+#cw-fallback-error .cw-fe-close:focus-visible {
+	opacity: 1;
+	outline: 1px solid var(--cinatra-widget-ring, #44657f);
+	outline-offset: 0;
 }
 
 @media (prefers-color-scheme: dark) {
 	#cw-fallback-btn {
-		background-color: var(--cinatra-widget-dark-launcher, #171717);
+		background-color: var(--cinatra-widget-dark-frame, #0a0a0a);
 		color: var(--cinatra-widget-dark-logo, #fafafa);
-		border-color: var(--cinatra-widget-dark-launcher-border, #2e2e2e);
+		border-color: var(--cinatra-widget-dark-launcher-border, #232323);
 	}
 
 	#cw-fallback-btn:hover {
@@ -140,7 +178,8 @@
 	}
 
 	#cw-fallback-btn:focus-visible {
-		outline-color: var(--cinatra-widget-dark-border, #2e2e2e);
+		border-color: var(--cinatra-widget-dark-ring, #8fb0cc);
+		outline-color: var(--cinatra-widget-dark-ring-halo, #323c44);
 	}
 
 	#cw-fallback-error {
@@ -149,20 +188,11 @@
 		border-color: var(--cinatra-widget-dark-border, #2e2e2e);
 	}
 
-	#cw-fallback-error .cw-fe-close {
-		color: var(--cinatra-widget-dark-foreground, #fafafa);
-	}
-
-	#cw-fallback-error .cw-fe-close:hover {
-		background-color: var(--cinatra-widget-dark-hover, #262626);
-		color: var(--cinatra-widget-dark-hover-foreground, #fafafa);
+	#cw-fallback-error .cw-fe-icon {
+		color: var(--cinatra-widget-dark-muted-foreground, #a1a1a1);
 	}
 
 	#cw-fallback-error .cw-fe-close:focus-visible {
-		outline-color: var(--cinatra-widget-dark-border, #2e2e2e);
-	}
-
-	#cw-fallback-error .cw-fe-msg {
-		color: var(--cinatra-widget-dark-muted-foreground, #a1a1a1);
+		outline-color: var(--cinatra-widget-dark-ring, #8fb0cc);
 	}
 }

@@ -36,8 +36,12 @@ reference. The same six chapters are available in this repository's
   reads them from the instance (`/embed/widget-theme.css`, a public file, read
   without a credential and with a strict parser) and prints them as CSS custom
   properties. The browser makes no request for them. When the read fails, the
-  chrome shows system colours. When the visitor prefers dark
-  (`prefers-color-scheme: dark`), the chrome and the fallback button use the
+  chrome shows system colours; the focus ring, the panel edge and the hover
+  of the panel close show the colours of the default theme. A Cinatra
+  instance released before these colours keeps its theme; only these parts
+  show the default colours (for example, the panel close hovers to a neutral
+  grey instead of the accent colour of that theme). When the visitor prefers
+  dark (`prefers-color-scheme: dark`), the chrome and the fallback button use the
   dark colours of the instance theme (widget theme format 2), or the dark
   colours of the default theme when the instance sends none.
 - Holds no user credential at all. Sign-in happens inside the Cinatra assistant
