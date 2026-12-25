@@ -601,8 +601,42 @@ check('the focus of the fallback button is the focus of Input and Button: a bord
     strpos($theme_light_code, "#cw-fallback-btn:focus-visible {\n\tborder-color: " . $theme_ring_ref . ";\n\toutline: 3px solid " . $theme_halo_ref . ";\n\toutline-offset: 0;\n}") !== false
     && preg_match('/:focus-visible \{[^}]*--cinatra-widget-(?:dark-)?border/', (string) $theme_css_code) === 0);
 check('a long message wraps inside the notice row and the close never shrinks',
-    strpos($theme_light_code, "#cw-fallback-error .cw-fe-msg {\n\tmargin: 0;\n\tfont-weight: 500;\n\tflex: 1;\n\tmin-width: 0;\n\toverflow-wrap: anywhere;\n}") !== false
-    && strpos($theme_light_code, "\tplace-items: center;\n\tflex-shrink: 0;\n}") !== false);
+    strpos($theme_light_code, "\tfont-weight: 500;\n\tletter-spacing: normal;\n\ttext-transform: none;\n\tcolor: inherit;\n\tflex: 1;\n\tmin-width: 0;\n\toverflow-wrap: anywhere;\n}") !== false
+    && strpos($theme_light_code, "\tplace-items: center;\n\tflex-shrink: 0;\n") !== false);
+// The notice and the fallback button are in the document of the host page.
+// A rule of the host for `p` or `button` reaches them unless their own rule
+// (an id selector, which wins over an element selector) sets the same
+// property. The fixture holds such host rules.
+$theme_host_css = (string) file_get_contents(__DIR__ . '/fixtures/host-element-rules.css');
+$theme_host_props = [];
+preg_match_all('/^([a-z]+) \{([^}]*)\}/m', $theme_host_css, $theme_host_m, PREG_SET_ORDER);
+foreach ($theme_host_m as $theme_host_rule) {
+    preg_match_all('/^\s*([a-z-]+):/m', $theme_host_rule[2], $theme_host_names);
+    $theme_host_props[$theme_host_rule[1]] = $theme_host_names[1];
+}
+$theme_own_props = function (string $selector) use ($theme_light_code): array {
+    if (preg_match('/^' . preg_quote($selector, '/') . ' \{\n([^}]*)\}/m', $theme_light_code, $m) !== 1) {
+        return [];
+    }
+    preg_match_all('/^\s*([a-z-]+):/m', $m[1], $names);
+    return $names[1];
+};
+$theme_host_missing = [];
+foreach (['p' => ['#cw-fallback-error .cw-fe-msg'], 'button' => ['#cw-fallback-btn', '#cw-fallback-error .cw-fe-close']] as $theme_el => $theme_sels) {
+    foreach ($theme_sels as $theme_sel) {
+        $theme_missing = array_diff($theme_host_props[$theme_el] ?? ['(no host rule)'], $theme_own_props($theme_sel));
+        if ($theme_missing !== []) {
+            $theme_host_missing[] = $theme_sel . ': ' . implode(', ', $theme_missing);
+        }
+    }
+}
+check('a host rule for p or button does not restyle the notice text or resize the buttons: their own rules set each property of the fixture host sheet'
+    . ($theme_host_missing === [] ? '' : ' (missing ' . implode('; ', $theme_host_missing) . ')'),
+    count($theme_host_props) === 2 && $theme_host_missing === []);
+check('the notice text, the notice close and the fallback button take explicit values against the host rules',
+    strpos($theme_light_code, "#cw-fallback-error .cw-fe-msg {\n\tmargin: 0;\n\tpadding: 0;\n\tfont-family: Geist, system-ui, sans-serif;\n\tfont-size: 13px;\n\tline-height: 19.5px;\n\tfont-style: normal;\n") !== false
+    && strpos($theme_light_code, "\tflex-shrink: 0;\n\tbox-sizing: content-box;\n\twidth: 13px;\n\theight: 13px;\n\tmin-width: 0;\n\tmin-height: 0;\n\tline-height: 0;\n\tbox-shadow: none;\n}") !== false
+    && strpos($theme_light_code, "\tpadding: 0;\n\tmargin: 0;\n\tbox-sizing: border-box;\n\tmin-width: 0;\n\tmin-height: 0;\n\tline-height: 0;\n\tbox-shadow: none;\n}") !== false);
 check('the notice close keeps its 13px glyph with a 24px hit area: 5.5px padding, the same negative margin on every side, so the close takes 13px of the row',
     strpos($theme_light_code, "\tpadding: 5.5px;\n\tmargin: -5.5px;\n") !== false);
 check('the notice close is the bare close of the Toast: on focus it is opaque with a 1px outline in the ring role',

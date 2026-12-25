@@ -1,0 +1,28 @@
+/*
+ * A host theme with element rules that reach the fallback chrome of the
+ * widget: the notice and the fallback button are in the document of the host
+ * page, not in the shadow root of the widget. The test of the fallback sheet
+ * checks that the own rule of each part sets every property named here, so a
+ * rule of the host cannot change the text or the size of the chrome.
+ */
+p {
+	font-family: Georgia, serif;
+	font-size: 20px;
+	line-height: 2;
+	font-style: italic;
+	letter-spacing: 2px;
+	text-transform: uppercase;
+	color: #b00020;
+	margin: 0 0 24px;
+	padding: 4px;
+}
+
+button {
+	box-sizing: border-box;
+	min-width: 44px;
+	min-height: 44px;
+	padding: 12px 16px;
+	margin: 4px;
+	line-height: 1.5;
+	box-shadow: 0 1px 2px #000;
+}

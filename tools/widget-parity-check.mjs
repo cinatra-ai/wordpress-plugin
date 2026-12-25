@@ -626,12 +626,18 @@ const GHOST_ICON = {
   width: "28px", height: "28px", padding: "0", border: "1px solid transparent", "box-sizing": "border-box",
   "border-radius": "18px", background: "none", color: "var(--cinatra-widget-foreground,CanvasText)",
 };
+// The notice and the fallback button are in the document of the host page, so an element
+// rule of the host (`p`, `button`) reaches them. Their own rules (id selectors, which win over
+// an element selector) set each property such a rule changes: the font, size, line height,
+// colour and margin of the text, and the minimum size, padding and box of the buttons.
+const HOST_BUTTON_RESET = { "min-width": "0", "min-height": "0", "line-height": "0", "box-shadow": "none" };
 // The 13px glyph keeps its look; 5.5px padding gives a 24 by 24 hit area (WCAG 2.5.8),
 // and the same negative margin on every side keeps the layout of a 13px box: the close
 // takes 13px of the row, as the Toast close does (the message fills the row, AC error toast).
 const TOAST_CLOSE = {
   background: "none", border: "0", padding: "5.5px", margin: "-5.5px", color: "currentColor",
   opacity: "0.55", display: "inline-grid", "place-items": "center", "flex-shrink": "0",
+  ...HOST_BUTTON_RESET, "box-sizing": "content-box", width: "13px", height: "13px",
 };
 // The header ground equals the ghost hover ground (accent = muted), so the header close hovers as the
 // stock secondary Button on its muted ground: the ground mixed with 5% foreground (the hover-header role).
@@ -656,6 +662,9 @@ const PRIMITIVE_PARTS = [
   ["launcher on hover", chromeRules, ".cw-circle:hover", { "background-color": "var(--cinatra-widget-hover,ButtonFace)" }, []],
   ["launcher focus ring", chromeRules, ".cw-circle:focus-visible", RING, []],
   ["fallback button", fallbackRules, "#cw-fallback-btn", OUTLINE_ICON, ["box-shadow"]],
+  ["fallback button against host button rules", fallbackRules, "#cw-fallback-btn", {
+    ...HOST_BUTTON_RESET, "box-sizing": "border-box", padding: "0", margin: "0",
+  }, []],
   ["fallback button on hover", fallbackRules, "#cw-fallback-btn:hover", { "background-color": "var(--cinatra-widget-hover,ButtonFace)" }, []],
   ["fallback button focus ring", fallbackRules, "#cw-fallback-btn:focus-visible", RING, []],
   ["panel (Popover)", chromeRules, ".cw-panel", {
@@ -678,9 +687,16 @@ const PRIMITIVE_PARTS = [
   }, []],
   // A long message (a URL) wraps inside the row and never pushes the close out of the box.
   ["notice message", fallbackRules, "#cw-fallback-error .cw-fe-msg", {
-    margin: "0", "font-weight": "500", flex: "1", "min-width": "0", "overflow-wrap": "anywhere",
-  }, ["color"]],
-  ["notice close (Toast close)", fallbackRules, "#cw-fallback-error .cw-fe-close", TOAST_CLOSE, ["width", "height", "border-radius"]],
+    margin: "0", padding: "0", "font-family": "Geist,system-ui,sans-serif", "font-size": "13px", "line-height": "19.5px",
+    "font-style": "normal", "font-weight": "500", "letter-spacing": "normal", "text-transform": "none", color: "inherit",
+    flex: "1", "min-width": "0", "overflow-wrap": "anywhere",
+  }, []],
+  ["notice close (Toast close)", fallbackRules, "#cw-fallback-error .cw-fe-close", TOAST_CLOSE, ["border-radius"]],
+  // The panel opens at 580 by 460px, anchored 24px from the right and 56px from the bottom. It never
+  // runs past the viewport: at most the viewport less the same inset on the far side.
+  ["open panel fits the viewport", chromeRules, ".cw-widget", {
+    position: "fixed", bottom: "56px", right: "24px", "max-width": "calc(100vw - 48px)", "max-height": "calc(100vh - 112px)",
+  }, []],
   ["notice close focus", fallbackRules, "#cw-fallback-error .cw-fe-close:focus-visible", TOAST_CLOSE_FOCUS, []],
 ];
 const primitiveMisses = [];
