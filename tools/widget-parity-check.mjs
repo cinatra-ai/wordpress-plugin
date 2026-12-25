@@ -627,9 +627,10 @@ const GHOST_ICON = {
   "border-radius": "18px", background: "none", color: "var(--cinatra-widget-foreground,CanvasText)",
 };
 // The 13px glyph keeps its look; 5.5px padding gives a 24 by 24 hit area (WCAG 2.5.8),
-// and the same negative margin keeps the layout of a 13px box.
+// and the same negative margin on every side keeps the layout of a 13px box: the close
+// takes 13px of the row, as the Toast close does (the message fills the row, AC error toast).
 const TOAST_CLOSE = {
-  background: "none", border: "0", padding: "5.5px", margin: "-5.5px -5.5px -5.5px auto", color: "currentColor",
+  background: "none", border: "0", padding: "5.5px", margin: "-5.5px", color: "currentColor",
   opacity: "0.55", display: "inline-grid", "place-items": "center", "flex-shrink": "0",
 };
 // The header ground equals the ghost hover ground (accent = muted), so the header close hovers as the
@@ -677,7 +678,7 @@ const PRIMITIVE_PARTS = [
   }, []],
   // A long message (a URL) wraps inside the row and never pushes the close out of the box.
   ["notice message", fallbackRules, "#cw-fallback-error .cw-fe-msg", {
-    margin: "0", "font-weight": "500", "min-width": "0", "overflow-wrap": "anywhere",
+    margin: "0", "font-weight": "500", flex: "1", "min-width": "0", "overflow-wrap": "anywhere",
   }, ["color"]],
   ["notice close (Toast close)", fallbackRules, "#cw-fallback-error .cw-fe-close", TOAST_CLOSE, ["width", "height", "border-radius"]],
   ["notice close focus", fallbackRules, "#cw-fallback-error .cw-fe-close:focus-visible", TOAST_CLOSE_FOCUS, []],
