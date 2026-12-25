@@ -636,7 +636,7 @@ check('a host rule for p or button does not restyle the notice text or resize th
 check('the notice text, the notice close and the fallback button take explicit values against the host rules',
     strpos($theme_light_code, "#cw-fallback-error .cw-fe-msg {\n\tmargin: 0;\n\tpadding: 0;\n\tfont-family: Geist, system-ui, sans-serif;\n\tfont-size: 13px;\n\tline-height: 19.5px;\n\tfont-style: normal;\n") !== false
     && strpos($theme_light_code, "\tflex-shrink: 0;\n\tbox-sizing: content-box;\n\twidth: 13px;\n\theight: 13px;\n\tmin-width: 0;\n\tmin-height: 0;\n\tline-height: 0;\n\tbox-shadow: none;\n}") !== false
-    && strpos($theme_light_code, "\tpadding: 0;\n\tmargin: 0;\n\tbox-sizing: border-box;\n\tmin-width: 0;\n\tmin-height: 0;\n\tline-height: 0;\n\tbox-shadow: none;\n}") !== false);
+    && strpos($theme_light_code, "\tpadding: 0;\n\tmargin: 0;\n\tbox-sizing: border-box;\n\tmin-width: 0;\n\tmin-height: 0;\n\tline-height: 0;\n\tbox-shadow: 0 4px 16px rgba(0, 0, 0, .18);\n}") !== false);
 check('the notice close keeps its 13px glyph with a 24px hit area: 5.5px padding, the same negative margin on every side, so the close takes 13px of the row',
     strpos($theme_light_code, "\tpadding: 5.5px;\n\tmargin: -5.5px;\n") !== false);
 check('the notice close is the bare close of the Toast: on focus it is opaque with a 1px outline in the ring role',
@@ -688,11 +688,19 @@ check('the dark rule covers the button (at rest, on hover, its focus), the notic
     && strpos($theme_dark_block, '#cw-fallback-error .cw-fe-close:focus-visible {') !== false);
 // The other literal of the style sheet is the black of the notice shadow
 // (the Toast shadow). It is not a theme value; no other colour literal may
-// appear. The fallback button has no shadow: it is the outline icon Button.
+// appear, except the black of the shadow of the fallback button (owner decision
+// 2026-12-25: the launcher keeps its shadow).
 preg_match_all('/#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\s*\(/i', $theme_light_code_noring, $theme_light_lits);
 preg_match_all('/box-shadow: (?:-?[0-9.]+(?:px)? ){2,4}rgba\(0, 0, 0, 0?\.[0-9]+\);/', $theme_light_code, $theme_shadows);
-check('outside the dark rule the only colour literals are the black of the notice shadow and the stock focus values',
-    count($theme_shadows[0]) === 1 && count($theme_light_lits[0]) === 1);
+check('outside the dark rule the only colour literals are the black of the notice shadow, of the fallback button shadow, and the stock focus values',
+    count($theme_shadows[0]) === 2 && count($theme_light_lits[0]) === 2);
+// Owner decision 2026-12-25: the launcher and the fallback button are 60px
+// with a 28px mark, 24px from the bottom and the right, with their shadow. The
+// notice and the open panel sit 12px above them (bottom 96px).
+check('the fallback button is 60px with a 28px mark, 24px from the bottom and the right, and the notice sits 12px above it',
+    strpos($theme_light_code, "#cw-fallback-btn {\n\tposition: fixed;\n\tbottom: 24px;\n\tright: 24px;\n\twidth: 60px;\n\theight: 60px;\n") !== false
+    && strpos($theme_light_code, "#cw-fallback-btn svg {\n\twidth: 28px;\n\theight: 28px;\n}") !== false
+    && strpos($theme_light_code, "#cw-fallback-error {\n\tposition: fixed;\n\tbottom: 96px;\n\tright: 24px;\n") !== false);
 check('the fallback style sheet reads the widget theme with a system colour fallback',
     preg_match_all('/var\(--cinatra-widget-[a-z-]+, [A-Za-z]+\)/', $theme_light_code) >= 8);
 // The notice is the Toast: one row with the icon, the one message line and

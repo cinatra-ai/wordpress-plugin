@@ -576,10 +576,11 @@ assert(
 // The chrome is drawn from the primitives of the application components page
 // of the default theme. A part that is a primitive takes the values of the
 // primitive, in the script and in the fallback style sheet alike:
-//   - launcher and fallback button: the outline icon Button, 32px, the one
-//     border colour at 1px, the background colour (the frame role, AC .btn
-//     outline), no shadow; the round shape is new (AC has no floating action
-//     button);
+//   - launcher and fallback button: the outline icon Button, the one border
+//     colour at 1px, the background colour (the frame role, AC .btn outline);
+//     the round shape is new (AC has no floating action button). Owner
+//     decision 2026-12-25: 60px with a 28px mark, 24px from the bottom and the
+//     right, with the launcher shadow (0 4px 16px, black at 18%);
 //   - open panel: the Popover surface, the 2xl radius (18px) and the large
 //     shadow; its edge is the Popover ring, the foreground at 5% (the edge
 //     role), never the border role;
@@ -653,18 +654,22 @@ const HEADER_CLOSE_FOCUS = {
   outline: `3px solid var(--cinatra-widget-ring-halo-header,${STOCK_HALO_HEADER})`, "outline-offset": "0",
 };
 const TOAST_CLOSE_FOCUS = { opacity: "1", outline: `1px solid var(--cinatra-widget-ring,${STOCK_RING})`, "outline-offset": "0" };
+const LAUNCHER_SHADOW = "0 4px 16px rgba(0,0,0,0.18)";
 const OUTLINE_ICON = {
-  width: "32px", height: "32px", "border-radius": "9999px",
+  position: "fixed", bottom: "24px", right: "24px", "box-shadow": LAUNCHER_SHADOW,
+  width: "60px", height: "60px", "border-radius": "9999px",
   border: "1px solid var(--cinatra-widget-launcher-border,ButtonBorder)",
   "background-color": "var(--cinatra-widget-frame,ButtonFace)",
 };
 const PRIMITIVE_PARTS = [
-  ["launcher", chromeRules, ".cw-circle", OUTLINE_ICON, ["box-shadow"]],
+  ["launcher", chromeRules, ".cw-circle", OUTLINE_ICON, []],
+  ["launcher mark", chromeRules, ".cw-circle svg", { width: "28px", height: "28px" }, []],
   ["launcher on hover", chromeRules, ".cw-circle:hover", { "background-color": "var(--cinatra-widget-hover,ButtonFace)" }, []],
   ["launcher focus ring", chromeRules, ".cw-circle:focus-visible", RING, []],
-  ["fallback button", fallbackRules, "#cw-fallback-btn", OUTLINE_ICON, ["box-shadow"]],
+  ["fallback button", fallbackRules, "#cw-fallback-btn", OUTLINE_ICON, []],
+  ["fallback button mark", fallbackRules, "#cw-fallback-btn svg", { width: "28px", height: "28px" }, []],
   ["fallback button against host button rules", fallbackRules, "#cw-fallback-btn", {
-    ...HOST_BUTTON_RESET, "box-sizing": "border-box", padding: "0", margin: "0",
+    ...HOST_BUTTON_RESET, "box-sizing": "border-box", padding: "0", margin: "0", "box-shadow": LAUNCHER_SHADOW,
   }, []],
   ["fallback button on hover", fallbackRules, "#cw-fallback-btn:hover", { "background-color": "var(--cinatra-widget-hover,ButtonFace)" }, []],
   ["fallback button focus ring", fallbackRules, "#cw-fallback-btn:focus-visible", RING, []],
@@ -674,6 +679,7 @@ const PRIMITIVE_PARTS = [
     "background-color": "var(--cinatra-widget-surface,Canvas)",
   }, []],
   ["fallback notice (Toast)", fallbackRules, "#cw-fallback-error", {
+    position: "fixed", bottom: "96px", right: "24px",
     "box-sizing": "border-box", width: "280px",
     "border-radius": "18px", border: "1px solid var(--cinatra-widget-border,ButtonBorder)", padding: "16px",
     "box-shadow": "0 4px 12px rgba(0,0,0,0.1)", "background-color": "var(--cinatra-widget-surface,Canvas)",
@@ -693,10 +699,10 @@ const PRIMITIVE_PARTS = [
     flex: "1", "min-width": "0", "overflow-wrap": "anywhere",
   }, []],
   ["notice close (Toast close)", fallbackRules, "#cw-fallback-error .cw-fe-close", TOAST_CLOSE, ["border-radius"]],
-  // The panel opens at 580 by 460px, anchored 24px from the right and 56px from the bottom. It never
-  // runs past the viewport: at most the viewport less the same inset on the far side.
+  // The panel opens at 580 by 460px, 24px from the right and 12px above the launcher (bottom 24 + 60
+  // + 12 = 96px). It never runs past the viewport: at most the viewport less 24px on each side.
   ["open panel fits the viewport", chromeRules, ".cw-widget", {
-    position: "fixed", bottom: "56px", right: "24px", "max-width": "calc(100vw - 48px)", "max-height": "calc(100vh - 112px)",
+    position: "fixed", bottom: "96px", right: "24px", "max-width": "calc(100vw - 48px)", "max-height": "calc(100vh - 120px)",
   }, []],
   ["notice close focus", fallbackRules, "#cw-fallback-error .cw-fe-close:focus-visible", TOAST_CLOSE_FOCUS, []],
 ];
