@@ -19,9 +19,10 @@
  * notice is the Toast: 18px radius, 16px padding, 13px text, the toast
  * shadow, one row with the icon, the message in weight 500 and the close
  * control. The close control is the bare 13px X of the Toast at 0.55
- * opacity, with a 24px hit area (padding, offset by a negative margin); on
- * focus it is opaque with a 1px outline in the ring colour. A long message
- * (a URL) wraps, and the close never shrinks.
+ * opacity, with a 24px hit area (padding, offset by the same negative
+ * margin, so it takes 13px of the row); on focus it is opaque with a 1px
+ * outline in the ring colour. The message fills the row and wraps a long
+ * word (a URL); the close never shrinks.
  *
  * Colour literals: the stock dark values in the dark rule, the stock light
  * ring and halo of the focus rules, and the black of the notice shadow
@@ -106,6 +107,7 @@
 #cw-fallback-error .cw-fe-msg {
 	margin: 0;
 	font-weight: 500;
+	flex: 1;
 	min-width: 0;
 	overflow-wrap: anywhere;
 }
@@ -114,7 +116,7 @@
 	background: none;
 	border: 0;
 	padding: 5.5px;
-	margin: -5.5px -5.5px -5.5px auto;
+	margin: -5.5px;
 	cursor: pointer;
 	color: currentColor;
 	opacity: .55;
