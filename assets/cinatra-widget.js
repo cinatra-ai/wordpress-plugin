@@ -505,9 +505,11 @@
   //
   // PRIMITIVES: each part of the chrome that is a primitive of the default
   // theme takes the values of that primitive (gate 0f):
-  //   - the launcher is the outline icon Button: 32px, a 1px border, the
-  //     background colour (the frame role), no shadow. The round shape is
-  //     new: the theme has no floating action button;
+  //   - the launcher is the outline icon Button: a 1px border, the
+  //     background colour (the frame role). The round shape is new: the
+  //     theme has no floating action button. Owner decision 2026-12-25: 60px
+  //     with a 28px mark, 24px from the bottom and the right, with its shadow
+  //     (0 4px 16px, black at 18%);
   //   - the panel is the Popover surface: the 2xl radius (18px) and the large
   //     shadow. Its edge is the Popover ring, the foreground at 5% (the edge
   //     role), drawn as an opaque 1px border; every other edge keeps the
@@ -569,8 +571,9 @@
 
     /* Collapsed logo circle. */
     '.cw-circle {',
-    '  position: fixed; bottom: 66px; right: 36px;',
-    '  width: 32px; height: 32px; border-radius: 9999px;',
+    '  position: fixed; bottom: 24px; right: 24px;',
+    '  width: 60px; height: 60px; border-radius: 9999px;',
+    '  box-shadow: 0 4px 16px rgba(0,0,0,0.18);',
     '  background-color: var(--cinatra-widget-frame, ButtonFace);',
     '  color: var(--cinatra-widget-logo, ButtonText);',
     '  border: 1px solid var(--cinatra-widget-launcher-border, ButtonBorder); cursor: pointer;',
@@ -578,15 +581,17 @@
     '  transition: background 0.15s; z-index: 10000000;',
     '  touch-action: none;',
     '}',
+    '.cw-circle svg { width: 28px; height: 28px; }',
     '.cw-circle:hover { background-color: var(--cinatra-widget-hover, ButtonFace); }',
     '.cw-circle:focus-visible { border-color: var(--cinatra-widget-ring, #44657f); outline: 3px solid var(--cinatra-widget-ring-halo, #c7d1d9); outline-offset: 0; }',
 
-    /* Expanded widget: position:fixed container. It opens at 580 by 460px and
-       never runs past the viewport: at most the viewport less the anchor inset
-       (24px right, 56px bottom) on the far side as well. */
+    /* Expanded widget: position:fixed container. It opens at 580 by 460px,
+       24px from the right and 12px above the launcher (24 + 60 + 12 = 96px
+       from the bottom; owner decision 2026-12-25), and never runs past the
+       viewport: at most the viewport less 24px on each side. */
     '.cw-widget {',
-    '  position: fixed; bottom: 56px; right: 24px;',
-    '  max-width: calc(100vw - 48px); max-height: calc(100vh - 112px);',
+    '  position: fixed; bottom: 96px; right: 24px;',
+    '  max-width: calc(100vw - 48px); max-height: calc(100vh - 120px);',
     '  z-index: 10000000;',
     '}',
 
@@ -752,8 +757,8 @@
     circle.style.bottom = 'auto';
   }
   function clampCirclePos(left, top) {
-    left = Math.max(0, Math.min(window.innerWidth - 32, left));
-    top = Math.max(0, Math.min(window.innerHeight - 32, top));
+    left = Math.max(0, Math.min(window.innerWidth - 60, left));
+    top = Math.max(0, Math.min(window.innerHeight - 60, top));
     return { left: left, top: top };
   }
 

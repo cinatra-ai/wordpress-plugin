@@ -12,8 +12,10 @@
  * values of the widget script.
  *
  * Primitives: the fallback button is the outline icon Button of the default
- * theme (32px, a 1px border, the background colour, no shadow; the round
- * shape is new). Its focus is the focus of Input and Button: a border in the
+ * theme (a 1px border, the background colour; the round shape is new). Owner
+ * decision 2026-12-25: 60px with a 28px mark, 24px from the bottom and the
+ * right, with the launcher shadow (0 4px 16px, black at 18%); the notice sits
+ * 12px above it (bottom 96px). Its focus is the focus of Input and Button: a border in the
  * ring colour and a 3px halo of the ring at 30% (the ring and ring-halo
  * roles, with the stock neutral values #44657f and #c7d1d9 as fallback). The
  * notice is the Toast: 18px radius, 16px padding, 13px text, the toast
@@ -32,9 +34,9 @@
  * the two buttons. No rule needs !important.
  *
  * Colour literals: the stock dark values in the dark rule, the stock light
- * ring and halo of the focus rules, and the black of the notice shadow
- * (`rgba(0, 0, 0, .1)`). The shadow literal is the only colour literal that is
- * not a theme value.
+ * ring and halo of the focus rules, and the black of the two shadows (the
+ * notice and the fallback button). The shadow literals are the only colour
+ * literals that are not theme values.
  *
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -54,10 +56,10 @@
 
 #cw-fallback-btn {
 	position: fixed;
-	bottom: 66px;
-	right: 36px;
-	width: 32px;
-	height: 32px;
+	bottom: 24px;
+	right: 24px;
+	width: 60px;
+	height: 60px;
 	border-radius: 9999px;
 	background-color: var(--cinatra-widget-frame, ButtonFace);
 	color: var(--cinatra-widget-logo, ButtonText);
@@ -74,7 +76,12 @@
 	min-width: 0;
 	min-height: 0;
 	line-height: 0;
-	box-shadow: none;
+	box-shadow: 0 4px 16px rgba(0, 0, 0, .18);
+}
+
+#cw-fallback-btn svg {
+	width: 28px;
+	height: 28px;
 }
 
 #cw-fallback-btn:hover {
@@ -89,7 +96,7 @@
 
 #cw-fallback-error {
 	position: fixed;
-	bottom: 110px;
+	bottom: 96px;
 	right: 24px;
 	box-sizing: border-box;
 	width: 280px;
