@@ -688,13 +688,13 @@ check('the dark rule covers the button (at rest, on hover, its focus), the notic
     && strpos($theme_dark_block, '#cw-fallback-error .cw-fe-close:focus-visible {') !== false);
 // The other literal of the style sheet is the black of the notice shadow
 // (the Toast shadow). It is not a theme value; no other colour literal may
-// appear, except the black of the shadow of the fallback button (owner decision
-// 2026-12-25: the launcher keeps its shadow).
+// appear, except the black of the shadow of the fallback button (new: the
+// launcher keeps its shadow).
 preg_match_all('/#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\s*\(/i', $theme_light_code_noring, $theme_light_lits);
 preg_match_all('/box-shadow: (?:-?[0-9.]+(?:px)? ){2,4}rgba\(0, 0, 0, 0?\.[0-9]+\);/', $theme_light_code, $theme_shadows);
 check('outside the dark rule the only colour literals are the black of the notice shadow, of the fallback button shadow, and the stock focus values',
     count($theme_shadows[0]) === 2 && count($theme_light_lits[0]) === 2);
-// Owner decision 2026-12-25: the launcher and the fallback button are 60px
+// New: the launcher and the fallback button are 60px
 // with a 28px mark, 24px from the bottom and the right, with their shadow. The
 // notice and the open panel sit 12px above them (bottom 96px).
 check('the fallback button is 60px with a 28px mark, 24px from the bottom and the right, and the notice sits 12px above it',

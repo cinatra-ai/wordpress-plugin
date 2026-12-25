@@ -12,8 +12,8 @@
  * values of the widget script.
  *
  * Primitives: the fallback button is the outline icon Button of the default
- * theme (a 1px border, the background colour; the round shape is new). Owner
- * decision 2026-12-25: 60px with a 28px mark, 24px from the bottom and the
+ * theme (a 1px border, the background colour; the round shape is new). New:
+ * 60px with a 28px mark, 24px from the bottom and the
  * right, with the launcher shadow (0 4px 16px, black at 18%); the notice sits
  * 12px above it (bottom 96px). Its focus is the focus of Input and Button: a border in the
  * ring colour and a 3px halo of the ring at 30% (the ring and ring-halo

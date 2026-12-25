@@ -578,8 +578,8 @@ assert(
 // primitive, in the script and in the fallback style sheet alike:
 //   - launcher and fallback button: the outline icon Button, the one border
 //     colour at 1px, the background colour (the frame role, AC .btn outline);
-//     the round shape is new (AC has no floating action button). Owner
-//     decision 2026-12-25: 60px with a 28px mark, 24px from the bottom and the
+//     the round shape is new (AC has no floating action button). New:
+//     60px with a 28px mark, 24px from the bottom and the
 //     right, with the launcher shadow (0 4px 16px, black at 18%);
 //   - open panel: the Popover surface, the 2xl radius (18px) and the large
 //     shadow; its edge is the Popover ring, the foreground at 5% (the edge

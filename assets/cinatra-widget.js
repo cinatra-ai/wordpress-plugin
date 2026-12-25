@@ -507,7 +507,7 @@
   // theme takes the values of that primitive (gate 0f):
   //   - the launcher is the outline icon Button: a 1px border, the
   //     background colour (the frame role). The round shape is new: the
-  //     theme has no floating action button. Owner decision 2026-12-25: 60px
+  //     theme has no floating action button. New: 60px
   //     with a 28px mark, 24px from the bottom and the right, with its shadow
   //     (0 4px 16px, black at 18%);
   //   - the panel is the Popover surface: the 2xl radius (18px) and the large
@@ -587,7 +587,7 @@
 
     /* Expanded widget: position:fixed container. It opens at 580 by 460px,
        24px from the right and 12px above the launcher (24 + 60 + 12 = 96px
-       from the bottom; owner decision 2026-12-25), and never runs past the
+       from the bottom; new), and never runs past the
        viewport: at most the viewport less 24px on each side. */
     '.cw-widget {',
     '  position: fixed; bottom: 96px; right: 24px;',
