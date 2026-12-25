@@ -758,17 +758,20 @@ if (!/var WORDMARK_VIEWBOX = '-5\.9 -79 357\.6 90\.2';/.test(code) || !/mkSvg\(5
   || (chromeRules.get(".cw-header-left") || new Map()).get("gap") !== "4.59px") {
   primitiveMisses.push("the header lockup is not the decided lockup (wordmark box 55.5 by 14 in the master viewBox, gap 4.59px)");
 }
-// Auto-grow adds the header height to the content height the frame reports.
-// The header height follows from its rule: padding top and bottom, the 28px
-// close, the bottom edge. The constant must equal it.
+// Auto-grow adds the chrome around the frame to the content height the frame
+// reports: the header (padding top and bottom, the 28px close, its bottom
+// edge) and the 1px edge of the border-box panel, top and bottom. The
+// constant must equal it, so a grown frame is exactly the content height.
 {
   const head = chromeRules.get(".cw-panel-header") || new Map();
   const pad = Number(((head.get("padding") || "").match(/^(\d+)px/) || [])[1]);
   const edge = Number(((head.get("border-bottom") || "").match(/^(\d+)px/) || [])[1]);
   const closeH = Number(((chromeRules.get(".cw-close") || new Map()).get("height") || "").replace("px", ""));
-  const want = 2 * pad + closeH + edge;
-  const got = Number((code.match(/var HEADER_H = (\d+);/) || [])[1]);
-  if (!(want > 0) || got !== want) primitiveMisses.push(`auto-grow: HEADER_H is ${got}, the header is ${want}px high`);
+  const panelEdge = Number((((chromeRules.get(".cw-panel") || new Map()).get("border") || "").match(/^(\d+)px/) || [])[1]);
+  const boxSizing = (chromeRules.get(".cw-panel") || new Map()).get("box-sizing");
+  const want = 2 * pad + closeH + edge + (boxSizing === "border-box" ? 2 * panelEdge : 0);
+  const got = Number((code.match(/var CHROME_H = (\d+);/) || [])[1]);
+  if (!(want > 0) || got !== want) primitiveMisses.push(`auto-grow: CHROME_H is ${got}, the header and the panel edges are ${want}px`);
 }
 const closeSvgFn = (code.match(/function makeCloseSvg\(\) \{[\s\S]*?\n  \}/) || [""])[0];
 if (!/mkSvg\(13, 13, '0 0 24 24'\)/.test(closeSvgFn) || !closeSvgFn.includes("'M18 6 6 18'") || !closeSvgFn.includes("'m6 6 12 12'")

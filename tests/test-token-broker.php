@@ -713,8 +713,8 @@ check('the not-loaded notice says the assistant has not loaded, the same text as
     && strpos($theme_php_src, "__( 'Cinatra is reachable but the assistant has not loaded yet. Try refreshing the page.', 'cinatra' )") !== false
     && strpos($theme_pot, 'msgid "Cinatra is reachable but the assistant has not loaded yet. Try refreshing the page."') !== false
     && strpos($theme_fb_js . $theme_php_src . $theme_pot, 'the widget has not loaded') === false);
-check('auto-grow adds the real header height (53px: 12px padding twice, the 28px close, a 1px edge)',
-    strpos((string) $theme_widget_js, "var HEADER_H = 53;") !== false);
+check('auto-grow adds the chrome around the frame (55px: the 53px header and the 1px panel edge top and bottom)',
+    strpos((string) $theme_widget_js, "var CHROME_H = 55;") !== false);
 // The notice is the Toast: one row with the icon, the one message line and
 // the X close of the Toast. No title line, no text glyph.
 $theme_tpl = (string) file_get_contents(__DIR__ . '/../cinatra.php');
