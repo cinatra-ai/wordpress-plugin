@@ -703,6 +703,18 @@ check('the fallback button is 60px with a 28px mark, 24px from the bottom and th
     && strpos($theme_light_code, "#cw-fallback-error {\n\tposition: fixed;\n\tbottom: 96px;\n\tright: 24px;\n") !== false);
 check('the fallback style sheet reads the widget theme with a system colour fallback',
     preg_match_all('/var\(--cinatra-widget-[a-z-]+, [A-Za-z]+\)/', $theme_light_code) >= 8);
+// The notice says "assistant", as the Drupal module does: one text in both
+// plugins when the instance answers but the window has not loaded.
+$theme_fb_js = (string) file_get_contents(__DIR__ . '/../assets/cinatra-fallback.js');
+$theme_php_src = (string) file_get_contents(__DIR__ . '/../cinatra.php');
+$theme_pot = (string) file_get_contents(__DIR__ . '/../languages/cinatra.pot');
+check('the not-loaded notice says the assistant has not loaded, the same text as the Drupal module',
+    strpos($theme_fb_js, "'Cinatra is reachable but the assistant has not loaded yet. Try refreshing the page.'") !== false
+    && strpos($theme_php_src, "__( 'Cinatra is reachable but the assistant has not loaded yet. Try refreshing the page.', 'cinatra' )") !== false
+    && strpos($theme_pot, 'msgid "Cinatra is reachable but the assistant has not loaded yet. Try refreshing the page."') !== false
+    && strpos($theme_fb_js . $theme_php_src . $theme_pot, 'the widget has not loaded') === false);
+check('auto-grow adds the real header height (53px: 12px padding twice, the 28px close, a 1px edge)',
+    strpos((string) $theme_widget_js, "var HEADER_H = 53;") !== false);
 // The notice is the Toast: one row with the icon, the one message line and
 // the X close of the Toast. No title line, no text glyph.
 $theme_tpl = (string) file_get_contents(__DIR__ . '/../cinatra.php');

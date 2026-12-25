@@ -748,6 +748,28 @@ if (stockDark.get("--cinatra-widget-launcher-border") !== STOCK_DARK_LAUNCHER_ED
 if (fallbackRules.has("#cw-fallback-error .cw-fe-close:hover")) primitiveMisses.push("notice close: a hover rule, the Toast close has none");
 if (/--cinatra-widget-launcher[,)]/.test(chromeCssAll + fallbackCss)) primitiveMisses.push("the launcher role is read: the launcher takes the background colour (the frame role)");
 // Both close glyphs are the X of the Toast close: 13px, two strokes, no text.
+// The header lockup is the decided horizontal lockup: the mark and the
+// wordmark box at one height (14px), the wordmark in the viewBox of its master
+// (-5.9 -79 357.6 90.2, so 55.5px wide), and the gap between the two boxes
+// 0.328 of the height (4.59px). The ink of the C then starts 6.14px after the
+// mark, and the ink of the wordmark is 52.4 by 10.89px.
+const wordmarkFn = (code.match(/function makeWordmarkSvg\(\) \{[\s\S]*?\n  \}/) || [""])[0];
+if (!/var WORDMARK_VIEWBOX = '-5\.9 -79 357\.6 90\.2';/.test(code) || !/mkSvg\(55\.5, 14, WORDMARK_VIEWBOX\)/.test(wordmarkFn)
+  || (chromeRules.get(".cw-header-left") || new Map()).get("gap") !== "4.59px") {
+  primitiveMisses.push("the header lockup is not the decided lockup (wordmark box 55.5 by 14 in the master viewBox, gap 4.59px)");
+}
+// Auto-grow adds the header height to the content height the frame reports.
+// The header height follows from its rule: padding top and bottom, the 28px
+// close, the bottom edge. The constant must equal it.
+{
+  const head = chromeRules.get(".cw-panel-header") || new Map();
+  const pad = Number(((head.get("padding") || "").match(/^(\d+)px/) || [])[1]);
+  const edge = Number(((head.get("border-bottom") || "").match(/^(\d+)px/) || [])[1]);
+  const closeH = Number(((chromeRules.get(".cw-close") || new Map()).get("height") || "").replace("px", ""));
+  const want = 2 * pad + closeH + edge;
+  const got = Number((code.match(/var HEADER_H = (\d+);/) || [])[1]);
+  if (!(want > 0) || got !== want) primitiveMisses.push(`auto-grow: HEADER_H is ${got}, the header is ${want}px high`);
+}
 const closeSvgFn = (code.match(/function makeCloseSvg\(\) \{[\s\S]*?\n  \}/) || [""])[0];
 if (!/mkSvg\(13, 13, '0 0 24 24'\)/.test(closeSvgFn) || !closeSvgFn.includes("'M18 6 6 18'") || !closeSvgFn.includes("'m6 6 12 12'")
   || !/'stroke', 'currentColor'/.test(closeSvgFn) || !/'stroke-width', '2\.4'/.test(closeSvgFn)) {
