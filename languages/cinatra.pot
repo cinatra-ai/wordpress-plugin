@@ -374,7 +374,7 @@ msgid "No Cinatra instance URL is configured."
 msgstr ""
 
 #: cinatra.php:2843
-msgid "Cinatra is reachable but the widget has not loaded yet. Try refreshing the page."
+msgid "Cinatra is reachable but the assistant has not loaded yet. Try refreshing the page."
 msgstr ""
 
 #. translators: %s: instance URL

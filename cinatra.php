@@ -2840,7 +2840,7 @@ function cinatra_enqueue_widget(): void {
 			'cinatraUrl' => rtrim( $url, '/' ),
 			'i18n'       => array(
 				'noUrl'             => __( 'No Cinatra instance URL is configured.', 'cinatra' ),
-				'reachableNoWidget' => __( 'Cinatra is reachable but the widget has not loaded yet. Try refreshing the page.', 'cinatra' ),
+				'reachableNoWidget' => __( 'Cinatra is reachable but the assistant has not loaded yet. Try refreshing the page.', 'cinatra' ),
 				/* translators: %s: instance URL */
 				'unreachable'       => __( 'Cannot reach %s. Check that your Cinatra instance is running.', 'cinatra' ),
 			),
