@@ -25,8 +25,8 @@
 // tests/test-no-credential-egress.mjs.
 //
 // Still covered, unchanged in substance: unconditional mount, origin +
-// source-window binding, one context per frame, the resize clamp, apply_intent
-// permission/XOR/LRU discipline with no egress and no reload (#1214), and the
+// source-window binding, one context per frame, the resize clamp, the closed
+// uplink type set (the retired apply signal is dropped, cinatra#4847), and the
 // §12b port transport.
 
 import fs from "node:fs";
@@ -57,8 +57,8 @@ function check(label, cond) {
 // Minimal DOM/window shim. Records attachShadow, the data-cinatra-mounted marker,
 // the mounted iframe (sandbox attr + src + contentWindow), the frame window's
 // postMessage sink (context capture), any window.open attempt (which must never
-// happen), any fetch (which must never happen), and the WordPress wp.data
-// invalidation sink (apply refresh).
+// happen), any fetch (which must never happen), and any wp.data invalidation
+// (which must never happen: the widget does not refresh the editor).
 // ---------------------------------------------------------------------------
 /** A Map-backed `localStorage`, enough for getItem/setItem/removeItem. */
 function makeStorageStub(seed) {
@@ -247,8 +247,8 @@ async function boot(fetchImpl, sharedRoot) {
 }
 
 // The WordPress editor data layer: canUser (edit permission), getCurrentPostId +
-// getEditedPostAttribute (canonical resource), invalidateResolution (the in-place
-// draft refresh sink). The apply path must route through THIS, never egress.
+// getEditedPostAttribute (canonical resource), invalidateResolution (recorded, so
+// a test can prove that no message from the frame reaches the editor's store).
 function installWpDataLayer(env, captured) {
   env.sandbox.window.wp = {
     data: {
@@ -508,36 +508,23 @@ async function main() {
     const flooredH = cwWidget && parseInt(String(cwWidget.style.height || "0"), 10);
     check("bridge: a resize height below the panel floor is RAISED to the floor (exactly 460px)", flooredH === 460);
 
-    // (8) apply_intent (untrusted selector) -> ONE in-place draft refresh via the
-    //     WP data layer; a DUPLICATE id is deduped (LRU); a WRONG correlationId is
-    //     ignored; and NO content-egress fetch is made.
-    const fetchCountBeforeApply = fetched.length;
-    const applyMsg = (seq, id) => ({ origin: INSTANCE_ORIGIN, source: frameWin, data: { type: "cinatra.embed.apply_intent", protocolVersion: 2, correlationId, seq, viewType: "content_change_proposal", proposalId: id } });
-    deliverToWindow(applyMsg(3, "prop-A"));
+    // (8) THE CLOSED UPLINK TYPE SET. The retired apply signal (cinatra#4847) is
+    //     an unknown type now: nothing happens in the editor, and its high
+    //     sequence number is not spent, so the next valid uplink still lands.
+    deliverToWindow({ origin: INSTANCE_ORIGIN, source: frameWin, data: { type: "cinatra.embed.apply_intent", protocolVersion: 2, correlationId, seq: 999999, viewType: "content_change_proposal", proposalId: "prop-A" } });
     await flush();
-    deliverToWindow(applyMsg(4, "prop-A"));      // duplicate id -> LRU dedup
+    check("bridge: the retired apply signal is dropped (nothing is refreshed in the editor)", captured.invalidations.length === 0);
+    deliverToWindow({ origin: INSTANCE_ORIGIN, source: frameWin, data: { type: "cinatra.embed.resize", protocolVersion: 2, correlationId: "WRONGcorrelationId012345", seq: 4, height: 500 } });
     await flush();
-    deliverToWindow({ origin: INSTANCE_ORIGIN, source: frameWin, data: { type: "cinatra.embed.apply_intent", protocolVersion: 2, correlationId: "WRONGcorrelationId012345", seq: 5, viewType: "content_change_proposal", proposalId: "prop-B" } });
+    check("bridge: an uplink with a wrong correlationId is ignored (height unchanged)", parseInt(String(cwWidget.style.height || "0"), 10) === flooredH);
+    deliverToWindow({ origin: INSTANCE_ORIGIN, source: frameWin, data: { type: "cinatra.embed.resize", protocolVersion: 2, correlationId, seq: 4, height: 500 } });
     await flush();
-    const oneRefresh = captured.invalidations.length === 1 &&
-      captured.invalidations[0].sel === "getEntityRecord";
-    check("bridge: apply_intent -> ONE in-place draft refresh (dup id + wrong correlationId ignored)", oneRefresh);
-    check("bridge: apply_intent does NOT egress (no fetch on apply — #1214)", fetched.length === fetchCountBeforeApply);
+    check(
+      "bridge: an unknown uplink with a high seq does NOT starve the gate (a later valid uplink still lands, 500 + 46px header)",
+      parseInt(String(cwWidget.style.height || "0"), 10) === 546,
+    );
 
-    // (9) a DIFFERENT proposal id refreshes again (proves it was dedup, not a
-    //     one-shot latch).
-    deliverToWindow(applyMsg(6, "prop-C"));
-    await flush();
-    check("bridge: a new proposal id refreshes again (dedup, not a one-shot latch)", captured.invalidations.length === 2);
-
-    // (10) presence-XOR: an apply carrying BOTH selector keys (one empty) is
-    //      REJECTED (matches the core presence-XOR schema), so no refresh fires.
-    const beforeBoth = captured.invalidations.length;
-    deliverToWindow({ origin: INSTANCE_ORIGIN, source: frameWin, data: { type: "cinatra.embed.apply_intent", protocolVersion: 2, correlationId, seq: 7, viewType: "content_change_proposal", proposalId: "", changeSetId: "cs-1" } });
-    await flush();
-    check("bridge: apply carrying BOTH selector keys is rejected (presence-XOR, no refresh)", captured.invalidations.length === beforeBoth);
-
-    // (11) The whole drive stayed offline and popup-free.
+    // (9) The whole drive stayed offline and popup-free.
     check("bridge: the whole drive issued NO network request and opened NO window", fetched.length === 0 && env.openedWindows.length === 0);
 
     // (12) DOCUMENT REPLACEMENT. The frame reloads — at protocol 2 a reload runs

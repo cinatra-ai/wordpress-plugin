@@ -829,7 +829,8 @@ assert(
 assert(
   "3f — the context carries the public selectors (session.assistant, cms.instanceId, optional site.siteId)",
   /assistant\s*:\s*EMBED_ASSISTANT/.test(code) &&
-    /instanceId\s*:\s*ctx\.instanceId/.test(code) &&
+    /boundedSelector\s*\(\s*ctx\.instanceId/.test(functionBody("buildEmbedContext")) &&
+    /cms\s*=\s*\{\s*instanceId\s*:\s*instanceId\s*\}/.test(functionBody("buildEmbedContext")) &&
     /siteId\s*:\s*siteId/.test(code) &&
     /boundedSelector\s*\(\s*ctx\.siteId/.test(code),
   "the context message does not carry the assistant + instanceId + siteId selectors, built from the normalized context",
@@ -1263,58 +1264,37 @@ assert(
 );
 
 // ---------------------------------------------------------------------------
-// INVARIANT 3h — #1214 NO-DIRECT-EGRESS on apply. Field-apply happens server-side
-// via the CMS MCP integration; on apply_intent the parent does an IN-PLACE draft
-// refresh through the CMS's OWN data layer — it never constructs a /wp-json (or
-// /wp/v2 / JSON:API) content fetch and never reloads the page. So:
+// INVARIANT 3h — the widget has no path to the site's content (#1214). It never
+// constructs a /wp-json (or /wp/v2 / JSON:API) content fetch and never reloads
+// the page. So:
 //   * no literal `/wp-json` or `/wp/v2/` or `/jsonapi/` request string in the
 //     widget (broker endpoints arrive as opaque config.* values, not literals);
-//   * no `window.location.reload` (the old post-apply reload is gone).
+//   * no `window.location.reload`.
 // ---------------------------------------------------------------------------
 assert(
   "no direct WP/Drupal content-egress URL literal in the widget (#1214)",
   !/\/wp-json\b/.test(code) && !/\/wp\/v2\//.test(code) && !/\/jsonapi\b/.test(code),
-  "a /wp-json | /wp/v2/ | /jsonapi content-egress literal is present — apply must not direct-egress; the CMS MCP integration applies fields",
+  "a /wp-json | /wp/v2/ | /jsonapi content-egress literal is present — the widget must not reach the site's content",
 );
 assert(
-  "no page reload on apply (#1214 in-place draft refresh, not a reload)",
+  "no page reload from the widget (#1214)",
   !/location\s*\.\s*reload\s*\(/.test(code),
-  "window.location.reload() is present — apply must do an in-place draft refresh, not a reload",
+  "window.location.reload() is present — the widget must not reload the page",
 );
 
 // ---------------------------------------------------------------------------
-// INVARIANT 3i — apply_intent selector discipline + resize clamp. The apply path
-// must (a) route through the in-place refresh, (b) re-check edit permission, (c)
-// enforce presence-XOR of the selector, (d) use the parent's OWN canonical
-// resource (buildContentContext) — never the message id — as the refresh target,
-// (e) bound-dedup via an LRU, and (f) never dynamically egress a message-supplied
-// URL. Structural markers so removing any of these is loud.
+// INVARIANT 3i — the retired apply signal stays out (cinatra#4847), the CONTEXT
+// names the site's own resource, no dynamic egress, and the resize clamp.
 // ---------------------------------------------------------------------------
 assert(
-  "apply_intent is handled and routes through an in-place draft refresh",
-  /cinatra\.embed\.apply_intent/.test(code) &&
-    /refreshCurrentDraft\s*\(/.test(code),
-  "the apply_intent handler / refreshCurrentDraft() in-place refresh is missing",
+  "the retired apply signal is not in the closed uplink type set (cinatra#4847)",
+  !/cinatra\.embed\.apply_intent/.test(code),
+  "`cinatra.embed.apply_intent` is back — Cinatra does not send it, so the widget must drop it as an unknown type",
 );
 assert(
-  "apply_intent re-checks edit permission (currentUserMayEdit)",
-  /currentUserMayEdit\s*\(/.test(code),
-  "no currentUserMayEdit() permission re-check in the apply path",
-);
-assert(
-  "apply_intent enforces selector presence-XOR (proposalPresent === changeSetPresent -> drop)",
-  /proposalPresent\s*===\s*changeSetPresent/.test(code),
-  "no presence-XOR guard — a message carrying both/neither selector could slip through",
-);
-assert(
-  "apply refresh targets the parent's OWN canonical resource (buildContentContext)",
+  "the CONTEXT resource comes from the site's OWN accessor (buildContentContext)",
   /buildContentContext\s*\(/.test(code),
-  "the apply path does not derive the resource from buildContentContext() (the message id must never be the selector)",
-);
-assert(
-  "apply_intent bounded LRU dedup (appliedLru)",
-  /appliedLru/.test(code) && /appliedLru\.indexOf/.test(code),
-  "no bounded-LRU dedup (appliedLru) in the apply path",
+  "no buildContentContext() — the resource on screen must be read from the site, never from a frame message",
 );
 // No dynamic egress: the widget must never fetch a URL taken from a bridge message
 // (the closed uplink schema carries no URL; a `fetch(d.<x>)` / `fetch(msg…)` would
