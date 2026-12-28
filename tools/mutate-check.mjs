@@ -17,8 +17,9 @@
 // restores the original from memory in a `finally`, so an interrupted run
 // cannot leave a mutated copy behind.
 //
-// Exit 0 = every mutation was caught (gate went red). Exit 1 = a mutation left
-// the gate green (HOLLOW) or matched nothing in the current widget (INERT —
+// Exit 0 = every mutation was caught (gate went red) and every harmless edit
+// passed. Exit 1 = the gate refused a harmless edit, or a mutation left the gate
+// green (HOLLOW) or matched nothing in the current widget (INERT —
 // the mutation has drifted from the source it targets; fix the mutation, not
 // the gate).
 import fs from "node:fs";
@@ -143,6 +144,8 @@ const MUTATIONS = [
                      "    if (typeof d.correlationId !== 'string' || d.correlationId !== correlationId) return false;\n    if (!acceptInboundSeq(d.seq)) return false;\n    if (!isKnownUplinkType(d.type)) return false;")],
   ["3f  read the context's instance id from the raw config again",
     (s) => s.replace("    var cms = { instanceId: instanceId };", "    var cms = { instanceId: config.instanceId };")],
+  ["3i  build the context without the site's own accessor (its declaration stays)",
+    (s) => s.replace("    var ctx = buildContentContext();\n    // The cms block", "    var ctx = config;\n    // The cms block")],
   ["3i  bring the retired apply signal back into the message types",
     (s) => s.replace("  var MSG = {\n", "  var MSG = {\n    applyIntent: 'cinatra.embed.apply_intent',\n")],
   ["3f-2 drop the no-retry-storm latch ordering",
@@ -203,7 +206,26 @@ const MUTATIONS = [
                      "    if (stored) { writeStoredThreadId(key, stored.id); return stored.id; }")],
 ];
 
+// Edits that change nothing the widget does: the gate must stay GREEN for them.
+const HARMLESS = [
+  ["3f  write the cms block with a trailing comma",
+    (s) => s.replace("    var cms = { instanceId: instanceId };", "    var cms = { instanceId: instanceId, };")],
+  ["3f  write the cms block over several lines",
+    (s) => s.replace("    var cms = { instanceId: instanceId };", "    var cms = {\n      instanceId: instanceId,\n    };")],
+];
+
+function gateIsRed(widget) {
+  fs.writeFileSync(WIDGET, widget);
+  try {
+    execFileSync("node", [GATE], { cwd: REPO_ROOT, stdio: "pipe" });
+    return false;
+  } catch (_) {
+    return true;
+  }
+}
+
 let hollow = 0;
+let refused = 0;
 try {
   for (const [label, mutate] of MUTATIONS) {
     const mutated = mutate(original);
@@ -212,15 +234,16 @@ try {
       hollow++;
       continue;
     }
-    fs.writeFileSync(WIDGET, mutated);
-    let red = false;
-    try {
-      execFileSync("node", [GATE], { cwd: REPO_ROOT, stdio: "pipe" });
-    } catch (_) {
-      red = true;
-    }
+    const red = gateIsRed(mutated);
     console.log(`  ${red ? "CAUGHT " : "HOLLOW "} ${label}`);
     if (!red) hollow++;
+  }
+  for (const [label, edit] of HARMLESS) {
+    const edited = edit(original);
+    const inert = edited === original;
+    const red = inert || gateIsRed(edited);
+    console.log(`  ${inert ? "INERT  " : red ? "REFUSED" : "PASSED "} ${label}`);
+    if (red) refused++;
   }
 } finally {
   fs.writeFileSync(WIDGET, original);
@@ -228,4 +251,7 @@ try {
 console.log(hollow === 0
   ? `\nALL ${MUTATIONS.length} MUTATIONS CAUGHT`
   : `\n${hollow} MUTATION(S) NOT CAUGHT`);
-process.exit(hollow === 0 ? 0 : 1);
+console.log(refused === 0
+  ? `ALL ${HARMLESS.length} HARMLESS EDITS PASSED`
+  : `${refused} HARMLESS EDIT(S) REFUSED OR INERT`);
+process.exit(hollow === 0 && refused === 0 ? 0 : 1);

@@ -830,7 +830,7 @@ assert(
   "3f — the context carries the public selectors (session.assistant, cms.instanceId, optional site.siteId)",
   /assistant\s*:\s*EMBED_ASSISTANT/.test(code) &&
     /boundedSelector\s*\(\s*ctx\.instanceId/.test(functionBody("buildEmbedContext")) &&
-    /cms\s*=\s*\{\s*instanceId\s*:\s*instanceId\s*\}/.test(functionBody("buildEmbedContext")) &&
+    /cms\s*=\s*\{\s*instanceId\s*:\s*instanceId\s*,?\s*\}/.test(functionBody("buildEmbedContext")) &&
     /siteId\s*:\s*siteId/.test(code) &&
     /boundedSelector\s*\(\s*ctx\.siteId/.test(code),
   "the context message does not carry the assistant + instanceId + siteId selectors, built from the normalized context",
@@ -1293,8 +1293,9 @@ assert(
 );
 assert(
   "the CONTEXT resource comes from the site's OWN accessor (buildContentContext)",
-  /buildContentContext\s*\(/.test(code),
-  "no buildContentContext() — the resource on screen must be read from the site, never from a frame message",
+  // Read inside the builder: the accessor's own declaration is no call.
+  /\bctx\s*=\s*buildContentContext\s*\(\s*\)/.test(functionBody("buildEmbedContext")),
+  "buildEmbedContext() does not take its context from buildContentContext() — the resource on screen must be read from the site, never from a frame message",
 );
 // No dynamic egress: the widget must never fetch a URL taken from a bridge message
 // (the closed uplink schema carries no URL; a `fetch(d.<x>)` / `fetch(msg…)` would
