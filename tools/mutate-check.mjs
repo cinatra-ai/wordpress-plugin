@@ -49,6 +49,9 @@ const WIDGET = path.join(REPO_ROOT, widgetRel);
 const GATE = path.join(__dirname, "widget-parity-check.mjs");
 const original = fs.readFileSync(WIDGET, "utf8");
 
+// The cms block in each layout the gate accepts.
+const CMS_BLOCK = /\bcms\s*=\s*\{\s*instanceId\s*:\s*instanceId\s*,?\s*\}/;
+
 const MUTATIONS = [
   ["0a  drop the Drupal broker read (the diagnostic string still names it)",
     (s) => s.replace("return window.drupalSettings && window.drupalSettings.cinatra;", "return null;")],
@@ -143,7 +146,9 @@ const MUTATIONS = [
     (s) => s.replace("    if (!isKnownUplinkType(d.type)) return false;\n    if (typeof d.correlationId !== 'string' || d.correlationId !== correlationId) return false;\n    if (!acceptInboundSeq(d.seq)) return false;",
                      "    if (typeof d.correlationId !== 'string' || d.correlationId !== correlationId) return false;\n    if (!acceptInboundSeq(d.seq)) return false;\n    if (!isKnownUplinkType(d.type)) return false;")],
   ["3f  read the context's instance id from the raw config again",
-    (s) => s.replace("    var cms = { instanceId: instanceId };", "    var cms = { instanceId: config.instanceId };")],
+    (s) => s.replace(CMS_BLOCK, "cms = { instanceId: config.instanceId }")],
+  ["3f  compose the context without the maximum of the instance id",
+    (s) => s.replace(/(function buildEmbedContext\b[\s\S]*?boundedSelector\s*\(\s*ctx\.instanceId)\s*,\s*SELECTOR_MAX\.instanceId\s*,?\s*\)/, "$1)")],
   ["3i  build the context without the site's own accessor (its declaration stays)",
     (s) => s.replace("    var ctx = buildContentContext();\n    // The cms block", "    var ctx = config;\n    // The cms block")],
   ["3i  bring the retired apply signal back into the message types",
@@ -163,6 +168,18 @@ const MUTATIONS = [
     (s) => s.replace(/(function onPortMessage\(event\) \{[\s\S]*?)    if \(!inboundIsClean\(d\)\) return;\n/, "$1")],
   ["7d  drop the selector normalization",
     (s) => s.replace("  function asSelector(value) {", "  function asSelectorRenamed(value) {")],
+  ["7d  frame an instance id without its maximum",
+    (s) => s.replace(/(function buildEmbedContext\b[\s\S]*boundedSelector\s*\(\s*ctx\.instanceId)\s*,\s*SELECTOR_MAX\.instanceId\s*,?\s*\)/, "$1)")],
+  ["7d  frame an instance id that is not bounded at all",
+    (s) => s.replace(/(function buildEmbedContext\b[\s\S]*)boundedSelector\s*\(\s*ctx\.instanceId\s*,\s*SELECTOR_MAX\.instanceId\s*,?\s*\)/, "$1ctx.instanceId")],
+  ["7d  bound a selector by the maximum of another one",
+    (s) => s.replace(/(boundedSelector\s*\(\s*ctx\.status\s*,\s*SELECTOR_MAX\.)status\b/, "$1siteId")],
+  ["7d  take the instance id out of the table of maxima",
+    (s) => s.replace(/(SELECTOR_MAX\s*=\s*\{[^}]*?)\binstanceId\s*:\s*200\s*,?/, "$1")],
+  ["7d  raise the maximum of the instance id",
+    (s) => s.replace(/(SELECTOR_MAX\s*=\s*\{[^}]*?\binstanceId\s*:\s*)200\b/, (_, head) => head + "2000")],
+  ["7d  stop comparing with the maximum",
+    (s) => s.replace(/\bvalue\.length\s*>\s*max\b/, "false")],
   ["7e  scan only the ENCODED url (the encoding bypass)",
     (s) => s.replace("if (containsCredentialShapedValue(rawParts) || containsCredentialShapedValue(src)) {",
                      "if (containsCredentialShapedValue(src)) {")],
@@ -207,11 +224,11 @@ const MUTATIONS = [
 ];
 
 // Edits that change nothing the widget does: the gate must stay GREEN for them.
+// Each writes the cms block in one layout, whatever layout the widget has now.
 const HARMLESS = [
-  ["3f  write the cms block with a trailing comma",
-    (s) => s.replace("    var cms = { instanceId: instanceId };", "    var cms = { instanceId: instanceId, };")],
-  ["3f  write the cms block over several lines",
-    (s) => s.replace("    var cms = { instanceId: instanceId };", "    var cms = {\n      instanceId: instanceId,\n    };")],
+  ["3f  write the cms block on one line", CMS_BLOCK, "cms = { instanceId: instanceId }"],
+  ["3f  write the cms block with a trailing comma", CMS_BLOCK, "cms = { instanceId: instanceId, }"],
+  ["3f  write the cms block over several lines", CMS_BLOCK, "cms = {\n      instanceId: instanceId,\n    }"],
 ];
 
 function gateIsRed(widget) {
@@ -238,10 +255,9 @@ try {
     console.log(`  ${red ? "CAUGHT " : "HOLLOW "} ${label}`);
     if (!red) hollow++;
   }
-  for (const [label, edit] of HARMLESS) {
-    const edited = edit(original);
-    const inert = edited === original;
-    const red = inert || gateIsRed(edited);
+  for (const [label, target, text] of HARMLESS) {
+    const inert = !target.test(original);
+    const red = inert || gateIsRed(original.replace(target, text));
     console.log(`  ${inert ? "INERT  " : red ? "REFUSED" : "PASSED "} ${label}`);
     if (red) refused++;
   }

@@ -323,6 +323,11 @@ function functionBody(name) {
   return "";
 }
 
+// The protocol-2 maxima of the selectors. `boundedSelector(value, undefined)`
+// refuses no length, so a call counts only with the maximum of its own selector.
+const PROTOCOL_SELECTOR_MAX = { siteId: 200, instanceId: 200, resourceId: 200, resourceType: 200, status: 64 };
+const boundedCall = (name) => new RegExp(`\\bboundedSelector\\s*\\(\\s*ctx\\.${name}\\s*,\\s*SELECTOR_MAX\\.${name}\\s*,?\\s*\\)`, "g");
+
 console.log(`widget-parity-check: ${widgetRel} (${cms} copy of the canonical widget)`);
 
 // ---------------------------------------------------------------------------
@@ -829,10 +834,10 @@ assert(
 assert(
   "3f — the context carries the public selectors (session.assistant, cms.instanceId, optional site.siteId)",
   /assistant\s*:\s*EMBED_ASSISTANT/.test(code) &&
-    /boundedSelector\s*\(\s*ctx\.instanceId/.test(functionBody("buildEmbedContext")) &&
+    boundedCall("instanceId").test(functionBody("buildEmbedContext")) &&
     /cms\s*=\s*\{\s*instanceId\s*:\s*instanceId\s*,?\s*\}/.test(functionBody("buildEmbedContext")) &&
     /siteId\s*:\s*siteId/.test(code) &&
-    /boundedSelector\s*\(\s*ctx\.siteId/.test(code),
+    boundedCall("siteId").test(functionBody("buildEmbedContext")),
   "the context message does not carry the assistant + instanceId + siteId selectors, built from the normalized context",
 );
 
@@ -1091,14 +1096,18 @@ assert(
 // selector is normalized to a STRING first, so a numeric id cannot fail the
 // frame's strict type schema and no non-plain container can reach a composed
 // message at all.
+const selectorMaxTable = code.match(/\bSELECTOR_MAX\s*=\s*\{[^}]*\}/)?.[0] ?? "";
 assert(
   "7d — selectors are normalized to strings and bound-checked against the protocol-2 maxima",
-  /SELECTOR_MAX\s*=\s*\{/.test(code) &&
-    /function\s+boundedSelector\b/.test(code) &&
+  /\bvalue\.length\s*>\s*max\b/.test(functionBody("boundedSelector")) &&
     /function\s+asSelector\b/.test(code) &&
-    /boundedSelector\s*\(\s*ctx\.instanceId/.test(code) &&
-    /boundedSelector\s*\(\s*ctx\.siteId/.test(code),
-  "no asSelector/SELECTOR_MAX/boundedSelector normalization + bound-checking of the instance id and site handle",
+    Object.entries(PROTOCOL_SELECTOR_MAX).every(([name, max]) =>
+      new RegExp(`\\b${name}\\s*:\\s*${max}\\s*[,}]`).test(selectorMaxTable) && boundedCall(name).test(code)) &&
+    boundedCall("instanceId").test(functionBody("mountBridgeIframe")) &&
+    // Every call carries its maximum: none is left once those that do are taken out.
+    !/(?<!function\s+)\bboundedSelector\s*\(/.test(
+      Object.keys(PROTOCOL_SELECTOR_MAX).reduce((rest, name) => rest.replace(boundedCall(name), ""), code)),
+  "a selector is not normalized (asSelector), or a boundedSelector call or SELECTOR_MAX does not carry the protocol-2 maximum of its selector",
 );
 // The REQUIRED selector is bound-checked at BOTH points it is read. The mount
 // checks the value it FRAMES; the composer reads the CMS config again one task
@@ -1108,7 +1117,7 @@ assert(
 // helper refuses to post a refusal.
 assert(
   "7d-2 — the REQUIRED instance id is re-bounded at compose time, and a refusal is a non-send",
-  /function\s+buildEmbedContext\b[\s\S]{0,900}?boundedSelector\s*\(\s*ctx\.instanceId[\s\S]{0,200}?if\s*\(\s*!\s*instanceId\s*\)\s*\{\s*return null;/.test(code) &&
+  /function\s+buildEmbedContext\b[\s\S]{0,900}?boundedSelector\s*\(\s*ctx\.instanceId\s*,\s*SELECTOR_MAX\.instanceId\s*,?\s*\)[\s\S]{0,200}?if\s*\(\s*!\s*instanceId\s*\)\s*\{\s*return null;/.test(code) &&
     /function\s+sendToFrame\b[\s\S]{0,300}?if\s*\(\s*!\s*message\s*\|\|\s*typeof message\s*!==\s*['"]object['"]\s*\)/.test(code),
   "buildEmbedContext() does not re-bound the required instance id (or sendToFrame would post the null refusal) — a config change between mount and READY would send an envelope the frame rejects whole",
 );
