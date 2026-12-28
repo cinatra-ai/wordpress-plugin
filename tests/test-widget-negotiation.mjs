@@ -1055,6 +1055,30 @@ async function main() {
     check("swap: a resize of the browser window does not move a button that nobody dragged",
       captured.resizeHandlers.length === 1 && circle.style.left === undefined && circle.style.top === undefined);
 
+    // The frame asks to open the panel. The round button goes away, so a focus on
+    // it moves to the close control; a focus somewhere else stays where it is.
+    const frameWin = captured.iframeEl.contentWindow;
+    const fromFrame = (data) => {
+      for (const l of env.messageListeners) l({ origin: INSTANCE_ORIGIN, source: frameWin, data: { protocolVersion: 2, ...data } });
+    };
+    fromFrame({ type: "cinatra.embed.ready", nonce: "swapNonce0123456789abcd", seq: 0 });
+    const correlationId = captured.windowPosts[0].msg.correlationId;
+    const askToOpen = (seq, active) => {
+      const before = captured.focused.length;
+      env.rootEl.shadowRoot.activeElement = active;
+      fromFrame({ type: "cinatra.embed.focus", correlationId, seq, focus: true });
+      const moved = captured.focused.slice(before);
+      const opened = shown(cwWidget) && !shown(circle);
+      press(closeBtn);
+      return { opened, moved };
+    };
+    const fromButton = askToOpen(1, circle);
+    check("swap: the frame opens the panel while the round button has the focus: the focus goes to the close control",
+      fromButton.opened && fromButton.moved.length === 1 && fromButton.moved[0].el === closeBtn && fromButton.moved[0].shown);
+    const fromPage = askToOpen(2, null);
+    check("swap: the frame opens the panel while the focus is somewhere else: the focus does not move",
+      fromPage.opened && fromPage.moved.length === 0);
+
     // A dragged button: the panel opens at its own place all the same, and the
     // button comes back to where the person put it.
     for (const h of circle._mousedownHandlers) h({ clientX: 10, clientY: 10, preventDefault() {} });
@@ -1084,7 +1108,7 @@ async function main() {
     check("swap: the panel stands 24px from the bottom and from the right",
       /position: fixed; bottom: 24px; right: 24px;/.test(panelRule));
     check("swap: the panel keeps 24px on each side of a narrow or low screen",
-      /max-width: calc\(100vw - 48px\);/.test(panelRule) && /max-height: calc\(100% - 48px\);/.test(panelRule));
+      /max-width: calc\(100vw - 48px\);/.test(panelRule) && /max-height: min\(100% - 48px, 100vh - 48px\);/.test(panelRule));
   }
 
   // -------------------------------------------------------------------------

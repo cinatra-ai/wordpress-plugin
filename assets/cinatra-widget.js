@@ -589,12 +589,13 @@
     /* Expanded widget: position:fixed container. It opens at 580 by 460px in
        the place of the launcher, 24px from the right and the bottom (new), and
        never runs past the viewport: at most the viewport less 24px on each
-       side. The height is a percentage: 100vh is higher than the screen of a
-       phone that shows its address bar, and the header with the close control
-       would leave the screen. */
+       side. The height takes the smaller of two values, so that the header with
+       the close control stays on the screen of a phone: 100vh is too high when
+       the phone shows its address bar, and 100% is too high when the page is
+       wider than the phone. */
     '.cw-widget {',
     '  position: fixed; bottom: 24px; right: 24px;',
-    '  max-width: calc(100vw - 48px); max-height: calc(100% - 48px);',
+    '  max-width: calc(100vw - 48px); max-height: min(100% - 48px, 100vh - 48px);',
     '  z-index: 10000000;',
     '}',
 
@@ -1324,7 +1325,12 @@
   // §5 focus: advisory. Bring the panel forward / keep it open on a focus request.
   function handleFocus(focus) {
     if (typeof focus !== 'boolean') return;
-    if (focus && !isOpen) { openWidget(); }
+    if (focus && !isOpen) {
+      // The circle goes away: a focus on it moves to the control that takes its place.
+      var circleHadFocus = shadow.activeElement === circle;
+      openWidget();
+      if (circleHadFocus) { closeBtn.focus(); }
+    }
   }
 
   // §5 a11y: mirror the assistant status into the parent aria-live region as
