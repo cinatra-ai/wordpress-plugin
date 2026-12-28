@@ -5,6 +5,11 @@
 // green under its own mutation is hollow — this is what keeps the gate itself
 // honest as the widget evolves, the way a mutation-tested detector should.
 //
+// Two more lists follow the first one. STYLE_MUTATIONS change the fallback style
+// sheet, which the same gate reads. BEHAVIOUR_MUTATIONS change what the canonical
+// widget does (focus, drag, size, place), which the text of a file does not show:
+// tests/test-widget-negotiation.mjs must go RED for each of them.
+//
 // Runs under plain `node tools/mutate-check.mjs` — no bundler, no npm install,
 // no WordPress/Drupal. THIS FILE IS SHIPPED BYTE-IDENTICAL TO BOTH REPOS,
 // alongside the gate it exercises: cinatra-ai/wordpress-plugin and
@@ -13,14 +18,14 @@
 // widget's own content no longer tells the two copies apart — it is the UNION
 // of both lanes' protections, read identically by whichever gate copy runs.
 //
-// Each mutation temporarily overwrites the repo's OWN vendored widget file and
+// Each mutation temporarily overwrites the repo's OWN vendored file and
 // restores the original from memory in a `finally`, so an interrupted run
 // cannot leave a mutated copy behind.
 //
-// Exit 0 = every mutation was caught (gate went red). Exit 1 = a mutation left
-// the gate green (HOLLOW) or matched nothing in the current widget (INERT —
+// Exit 0 = every mutation was caught (its check went red). Exit 1 = a mutation
+// left its check green (HOLLOW) or matched nothing in the current file (INERT —
 // the mutation has drifted from the source it targets; fix the mutation, not
-// the gate).
+// the check).
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -45,8 +50,9 @@ if (!found) {
 }
 const [widgetRel] = found;
 const WIDGET = path.join(REPO_ROOT, widgetRel);
+const STYLE = path.join(REPO_ROOT, widgetRel.startsWith("js/") ? "css" : "assets", "cinatra-fallback.css");
 const GATE = path.join(__dirname, "widget-parity-check.mjs");
-const original = fs.readFileSync(WIDGET, "utf8");
+const BEHAVIOUR = path.join(REPO_ROOT, "tests", "test-widget-negotiation.mjs");
 
 const MUTATIONS = [
   ["0a  drop the Drupal broker read (the diagnostic string still names it)",
@@ -128,6 +134,8 @@ const MUTATIONS = [
     (s) => s.replace("--cinatra-widget-surface: var(--cinatra-widget-dark-surface, #171717);", "--cinatra-widget-surface: var(--cinatra-widget-dark-frame, #171717);")],
   ["0f  leave the panel edges out of auto-grow (53px, not 55px: the frame is 2px short)",
     (s) => s.replace("var CHROME_H = 55;", "var CHROME_H = 53;")],
+  ["0f  do not add the header and the edges to the reported height (the frame is 55px short)",
+    (s) => s.replace("Math.min(height + CHROME_H, maxPanelHeight())", "Math.min(height, maxPanelHeight())")],
   ["0f  draw the wordmark in the cropped viewBox again (not the lockup)",
     (s) => s.replace("var WORDMARK_VIEWBOX = '-5.9 -79 357.6 90.2';", "var WORDMARK_VIEWBOX = '4 -69 338 70.66';")],
   ["0f  set the lockup gap by eye (4.6px, not 0.328 of 14px)",
@@ -301,29 +309,100 @@ const MUTATIONS = [
                      "    if (stored) { writeStoredThreadId(key, stored.id); return stored.id; }")],
 ];
 
+// The dark rule comes last in the style sheet: its closing brace ends the file.
+const inDarkRule = (s, rule) => s.replace(/\}\s*$/, `${rule}\n}\n`);
+const STYLE_MUTATIONS = [
+  ["0f  give the notice close a hover rule (the Toast close has none)",
+    (s) => s.replace("@media (prefers-color-scheme: dark) {", "#cw-fallback-error .cw-fe-close:hover { opacity: 1; }\n@media (prefers-color-scheme: dark) {")],
+  ["0f  give the notice close a hover rule in the dark rule only",
+    (s) => inDarkRule(s, "#cw-fallback-error .cw-fe-close:hover { opacity: 1; }")],
+  ["0f  give the notice close a hover rule in the dark rule, behind another selector",
+    (s) => inDarkRule(s, "#cw-fallback-error .cw-fe-close:active, #cw-fallback-error .cw-fe-close:hover { opacity: 1; }")],
+  ["0f  restyle the notice message in the dark rule only",
+    (s) => inDarkRule(s, "#cw-fallback-error .cw-fe-msg { font-size: 16px; }")],
+];
+
+const BEHAVIOUR_MUTATIONS = [
+  ["swap   leave the round button on the screen while the panel is open",
+    (s) => s.replace("    circle.style.display = 'none';\n", "")],
+  ["swap   do not bring the round button back",
+    (s) => s.replace("    circle.style.display = '';\n", "")],
+  ["swap   focus the close control before the panel shows (a hidden parent: no focus)",
+    (s) => s.replace("    openWidget();\n    closeBtn.focus({ focusVisible: !e.detail });", "    closeBtn.focus({ focusVisible: !e.detail });\n    openWidget();")],
+  ["swap   the same, when the frame opens the panel",
+    (s) => s.replace("      openWidget();\n      if (circleHadFocus) { closeBtn.focus(); }", "      if (circleHadFocus) { closeBtn.focus(); }\n      openWidget();")],
+  ["swap   focus the round button before it shows",
+    (s) => s.replace("    collapseWidget();\n    circle.focus({ focusVisible: !e.detail });", "    circle.focus({ focusVisible: !e.detail });\n    collapseWidget();")],
+  ["swap   show the focus ring to a person who uses the mouse",
+    (s) => s.replace("closeBtn.focus({ focusVisible: !e.detail });", "closeBtn.focus();")],
+  ["grow   do not add the header and the edges to the reported height",
+    (s) => s.replace("Math.min(height + CHROME_H, maxPanelHeight())", "Math.min(height, maxPanelHeight())")],
+  ["size   start a resize drag from the wanted width, not from the drawn width",
+    (s) => s.replace("resizeStartWidth = box.width;", "resizeStartWidth = currentWidth;")],
+  ["size   start a resize drag from the wanted height, not from the drawn height",
+    (s) => s.replace("resizeStartPanelH = box.height;", "resizeStartPanelH = currentPanelHeight;")],
+  ["screen ignore the size of the visual viewport (the panel ends behind the keyboard)",
+    (s) => s.replace("    visible.addEventListener('resize', fitPanel);\n", "")],
+  ["screen ignore a move of the visual viewport",
+    (s) => s.replace("    visible.addEventListener('scroll', fitPanel);\n", "")],
+  ["screen do not fit the panel when it opens (a page wider than the phone)",
+    (s) => s.replace("    fitPanel();\n    mountBridgeIframe();", "    mountBridgeIframe();")],
+  ["screen read the height of the visual viewport without its offset",
+    (s) => s.replace("(visible.offsetTop + visible.height)", "visible.height")],
+  ["screen read the width of the visual viewport without its offset",
+    (s) => s.replace("(visible.offsetLeft + visible.width)", "visible.width")],
+  ["screen keep the old height limit (the header leaves the screen)",
+    (s) => s.replace("'min(100% - 48px, 100vh - 48px, ' + (visible.height - 48) + 'px)'", "''")],
+  ["screen measure from the last place, not from the place of the style sheet",
+    (s) => s.replace("    cwWidget.style.right = cwWidget.style.bottom = '';\n", "")],
+  ["screen move the panel while the person zooms in",
+    (s) => s.replace(" || visible.scale > 1.01", "")],
+  ["screen keep the last place when the panel closes",
+    (s) => s.replace("    placePanel('', '', '', '');\n    circle.style.display", "    circle.style.display")],
+  ["drag   open the panel with the click that ends a drag of the round button",
+    (s) => s.replace("    if (circleDragMoved && e.detail) { circleDragMoved = false; e.stopPropagation(); return; }\n", "")],
+  ["drag   take the next Enter for the end of a drag",
+    (s) => s.replace("if (circleDragMoved && e.detail) {", "if (circleDragMoved) {")],
+  ["drag   close the panel with the click that ends a resize drag beside it",
+    (s) => s.replace("    if (pressedOnWidget && e.detail) return;", "")],
+  ["drag   take a click that a key makes on the page for the end of a drag",
+    (s) => s.replace("if (pressedOnWidget && e.detail) return;", "if (pressedOnWidget) return;")],
+  ["drag   see a press only after the page (which can stop it)",
+    (s) => s.replace("pressedOnWidget = isOnWidget(e); }, true);", "pressedOnWidget = isOnWidget(e); });")],
+];
+
 let hollow = 0;
-try {
-  for (const [label, mutate] of MUTATIONS) {
-    const mutated = mutate(original);
-    if (mutated === original) {
-      console.log(`  INERT   ${label}  (the mutation matched nothing — fix the mutation, not the gate)`);
-      hollow++;
-      continue;
+let total = 0;
+for (const [file, check, mutations] of [
+  [WIDGET, GATE, MUTATIONS],
+  [STYLE, GATE, STYLE_MUTATIONS],
+  [WIDGET, BEHAVIOUR, BEHAVIOUR_MUTATIONS],
+]) {
+  const original = fs.readFileSync(file, "utf8");
+  try {
+    for (const [label, mutate] of mutations) {
+      total++;
+      const mutated = mutate(original);
+      if (mutated === original) {
+        console.log(`  INERT   ${label}  (the mutation matched nothing — fix the mutation, not the check)`);
+        hollow++;
+        continue;
+      }
+      fs.writeFileSync(file, mutated);
+      let red = false;
+      try {
+        execFileSync("node", [check], { cwd: REPO_ROOT, stdio: "pipe" });
+      } catch (_) {
+        red = true;
+      }
+      console.log(`  ${red ? "CAUGHT " : "HOLLOW "} ${label}`);
+      if (!red) hollow++;
     }
-    fs.writeFileSync(WIDGET, mutated);
-    let red = false;
-    try {
-      execFileSync("node", [GATE], { cwd: REPO_ROOT, stdio: "pipe" });
-    } catch (_) {
-      red = true;
-    }
-    console.log(`  ${red ? "CAUGHT " : "HOLLOW "} ${label}`);
-    if (!red) hollow++;
+  } finally {
+    fs.writeFileSync(file, original);
   }
-} finally {
-  fs.writeFileSync(WIDGET, original);
 }
 console.log(hollow === 0
-  ? `\nALL ${MUTATIONS.length} MUTATIONS CAUGHT`
+  ? `\nALL ${total} MUTATIONS CAUGHT`
   : `\n${hollow} MUTATION(S) NOT CAUGHT`);
 process.exit(hollow === 0 ? 0 : 1);

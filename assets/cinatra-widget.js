@@ -592,7 +592,8 @@
        side. The height takes the smaller of two values, so that the header with
        the close control stays on the screen of a phone: 100vh is too high when
        the phone shows its address bar, and 100% is too high when the page is
-       wider than the phone. */
+       wider than the phone. This rule does not know the on-screen keyboard, so
+       fitPanel() below narrows it to the part of the page that shows. */
     '.cw-widget {',
     '  position: fixed; bottom: 24px; right: 24px;',
     '  max-width: calc(100vw - 48px); max-height: min(100% - 48px, 100vh - 48px);',
@@ -810,6 +811,41 @@
   function setWidgetSize() {
     cwWidget.style.width = currentWidth + 'px';
     cwWidget.style.height = currentPanelHeight + 'px';
+  }
+
+  // The style sheet is the base: 24px from the bottom and from the right. The
+  // visual viewport is the part of the page that the person sees. The on-screen
+  // keyboard, the address bar and a page wider than the phone make it smaller than
+  // the window that `position: fixed` uses. The panel then moves and shrinks into
+  // that part, so the header with the close control stays on the screen. A person
+  // who zooms in (scale above 1) moves over the panel, so it stands still then.
+  var visible = window.visualViewport;
+
+  function placePanel(right, bottom, maxWidth, maxHeight) {
+    cwWidget.style.right = right;
+    cwWidget.style.bottom = bottom;
+    cwWidget.style.maxWidth = maxWidth;
+    cwWidget.style.maxHeight = maxHeight;
+  }
+
+  function fitPanel() {
+    if (!visible || !isOpen || visible.scale > 1.01) return;
+    // The place that the style sheet alone gives. The size stays as it is, so the
+    // frame in the panel sees no resize for this measurement.
+    cwWidget.style.right = cwWidget.style.bottom = '';
+    var box = cwWidget.getBoundingClientRect();
+    var hiddenRight = box.right + 24 - (visible.offsetLeft + visible.width);
+    var hiddenBottom = box.bottom + 24 - (visible.offsetTop + visible.height);
+    placePanel(
+      hiddenRight > 0.5 ? 24 + hiddenRight + 'px' : '',
+      hiddenBottom > 0.5 ? 24 + hiddenBottom + 'px' : '',
+      'min(100vw - 48px, ' + (visible.width - 48) + 'px)',
+      'min(100% - 48px, 100vh - 48px, ' + (visible.height - 48) + 'px)');
+  }
+
+  if (visible) {
+    visible.addEventListener('resize', fitPanel);
+    visible.addEventListener('scroll', fitPanel);
   }
 
   var cwWidget = document.createElement('div');
@@ -1817,12 +1853,14 @@
     circle.style.display = 'none';
     setWidgetSize();
     cwWidget.style.display = 'block';
+    fitPanel();
     mountBridgeIframe();
   }
 
   function collapseWidget() {
     isOpen = false;
     cwWidget.style.display = 'none';
+    placePanel('', '', '', '');
     circle.style.display = '';
   }
 
@@ -1833,8 +1871,10 @@
   // that takes its place. The ring shows for a keyboard only (`detail` is 0 when a
   // key makes the click), as on a control that a mouse focuses. A click on the page
   // (below) also closes the panel; the focus then stays where the person clicked.
+  // The click that ends a drag does not open the panel. A drag that ends beside the
+  // button sends no such click, so a key never counts as the end of a drag.
   circle.addEventListener('click', function(e) {
-    if (circleDragMoved) { circleDragMoved = false; e.stopPropagation(); return; }
+    if (circleDragMoved && e.detail) { circleDragMoved = false; e.stopPropagation(); return; }
     openWidget();
     closeBtn.focus({ focusVisible: !e.detail });
   });
@@ -1851,16 +1891,28 @@
   // for it receives nothing, whatever it claims. The only inbound listener this
   // shell installs is `onBridgeMessage`, bound to the frame.
 
-  document.addEventListener('click', function(e) {
-    if (!isOpen) return;
+  // A click on the page closes the panel. A press that starts on the panel and ends
+  // on the page (a resize drag past the height limit) also sends a click to the page,
+  // but it is not a click on the page: the panel stays open. The capture phase sees
+  // each press, also one that the page or the resize corner stops.
+  function isOnWidget(e) {
     var path = e.composedPath ? e.composedPath() : [];
-    for (var p = 0; p < path.length; p++) { if (path[p] === rootEl) return; }
+    for (var p = 0; p < path.length; p++) { if (path[p] === rootEl) return true; }
+    return false;
+  }
+  var pressedOnWidget = false;
+  document.addEventListener('pointerdown', function(e) { pressedOnWidget = isOnWidget(e); }, true);
+
+  document.addEventListener('click', function(e) {
+    if (!isOpen || isOnWidget(e)) return;
+    if (pressedOnWidget && e.detail) return; // `detail` is 0 when a key makes the click
     collapseWidget();
   });
 
   // ---------------------------------------------------------------------------
   // Resize: drag top-left corner to adjust width (left) and panel height (up). A
-  // manual drag pins the height (disables the iframe-driven auto-grow).
+  // manual drag pins the height (disables the iframe-driven auto-grow). The drag
+  // starts from the size on the screen, which can be smaller than the wanted size.
   // ---------------------------------------------------------------------------
   var resizeDragging = false;
   var resizeStartX = 0, resizeStartY = 0;
@@ -1872,8 +1924,9 @@
     resizeDragging = true;
     resizeStartX = e.clientX;
     resizeStartY = e.clientY;
-    resizeStartWidth = currentWidth;
-    resizeStartPanelH = currentPanelHeight;
+    var box = cwWidget.getBoundingClientRect();
+    resizeStartWidth = box.width;
+    resizeStartPanelH = box.height;
   });
 
   document.addEventListener('mousemove', function(e) {

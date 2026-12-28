@@ -127,11 +127,16 @@ function makeEnv(fetchImpl, sharedRoot, captured, configOverrides, windowOverrid
         if (isRoot) { this.shadowRoot = sh; }
         return sh;
       },
-      // Records who took the focus and whether the element was displayed then.
+      // Records who took the focus and whether the element was displayed then. An
+      // element inside a parent that is not displayed cannot take the focus.
       focus(options) {
-        if (captured) { captured.focused.push({ el: this, shown: this.style.display !== "none", ring: options && options.focusVisible }); }
+        let shown = true;
+        for (let el = this; el; el = el.parentNode) { if (el.style.display === "none") shown = false; }
+        if (captured) { captured.focused.push({ el: this, shown, ring: options && options.focusVisible }); }
       },
-      getBoundingClientRect() { return { left: 0, top: 0, width: 0, height: 0 }; },
+      getBoundingClientRect() {
+        return (captured && captured.rectOf && captured.rectOf(this)) || { left: 0, top: 0, width: 0, height: 0 };
+      },
     };
     if ((tag || "div") === "iframe") {
       // The frame window: the bridge captures it as `frameWindow` and posts the
@@ -153,8 +158,11 @@ function makeEnv(fetchImpl, sharedRoot, captured, configOverrides, windowOverrid
     createElement(tag) { return makeStubEl(false, tag); },
     createElementNS() { return makeStubEl(false, "svg"); },
     querySelector() { return null; },
-    addEventListener(type, handler) {
-      if (captured) { (captured.documentHandlers[type] = captured.documentHandlers[type] || []).push(handler); }
+    addEventListener(type, handler, capture) {
+      if (captured) {
+        (captured.documentHandlers[type] = captured.documentHandlers[type] || []).push(handler);
+        captured.documentCaptures[type] = capture === true;
+      }
     },
     head: makeStubEl(),
     body: makeStubEl(),
@@ -239,7 +247,7 @@ function makeEnv(fetchImpl, sharedRoot, captured, configOverrides, windowOverrid
 async function flush(n) { for (let i = 0; i < (n || 20); i++) { await Promise.resolve(); } }
 
 function newCaptured() {
-  return { focused: [], documentHandlers: {}, resizeHandlers: [], clickHandlers: [], byClass: {}, iframeEl: null, iframeSrc: null, windowPosts: [], invalidations: [] };
+  return { focused: [], documentHandlers: {}, documentCaptures: {}, resizeHandlers: [], clickHandlers: [], byClass: {}, iframeEl: null, iframeSrc: null, windowPosts: [], invalidations: [] };
 }
 
 // Boot the IIFE and settle the microtask queue. The shell mounts synchronously;
@@ -513,7 +521,7 @@ async function main() {
     check("bridge: over-schema-max resize height (>20000) is REJECTED (height unchanged)", afterOverMax === clampedH);
     // The panel FLOOR: a reported height below it is RAISED to the floor, never
     //     honoured below it. MIN_PANEL_HEIGHT == 460, the height the panel opens
-    //     at; 100 + the 46px header is far below it.
+    //     at; 100 and the 55px around the frame are far below it.
     deliverToWindow({ origin: INSTANCE_ORIGIN, source: frameWin, data: { type: "cinatra.embed.resize", protocolVersion: 2, correlationId, seq: 3, height: 100 } });
     await flush();
     const flooredH = cwWidget && parseInt(String(cwWidget.style.height || "0"), 10);
@@ -1084,10 +1092,10 @@ async function main() {
     for (const h of circle._mousedownHandlers) h({ clientX: 10, clientY: 10, preventDefault() {} });
     onDocument("mousemove", { clientX: 210, clientY: 110 });
     onDocument("mouseup", {});
-    press(circle); // the click that ends the drag: it does not open the panel
+    press(circle); // the click that ends the drag on the button: it does not open the panel
     const closedAfterDrag = shown(circle) && !shown(cwWidget);
     press(circle);
-    const panelMoved = ["left", "top", "right", "bottom"].some((side) => cwWidget.style[side] !== undefined);
+    const panelMoved = ["left", "top", "right", "bottom"].some((side) => cwWidget.style[side]);
     const hiddenAfterDrag = shown(cwWidget) && !shown(circle);
     press(closeBtn);
     check("swap: a dragged button does not move the panel, and comes back where the person put it",
@@ -1130,6 +1138,205 @@ async function main() {
       (await nameOfButton({ getAttribute: (k) => (k === "aria-label" ? "Cinatra KI-Assistent" : null) })) === "Cinatra KI-Assistent");
     check("name: without the fallback button the name is \"Cinatra AI Assistant\"",
       (await nameOfButton(null)) === "Cinatra AI Assistant");
+  }
+
+  // -------------------------------------------------------------------------
+  // THE SIZE AND THE PLACE ON THE SCREEN. The stubs have no layout. This model reads
+  // the rule of the panel from the style sheet of the script, puts the inline values
+  // of the script on top, and gives the box that a browser draws. `view` holds the
+  // window of `position: fixed` (width, height), the units vw and vh, and `seen`: the
+  // visual viewport, the part of the page that the person sees.
+  // -------------------------------------------------------------------------
+  async function openStage(view) {
+    const captured = newCaptured();
+    const env = makeEnv(() => Promise.resolve({ ok: true, status: 200 }), undefined, captured);
+    const win = env.sandbox.window;
+    const seenHandlers = {};
+    const setView = (next, event) => {
+      Object.assign(view, next);
+      win.innerWidth = view.width;
+      win.innerHeight = view.height;
+      win.visualViewport = win.visualViewport || {
+        addEventListener(type, handler) { (seenHandlers[type] = seenHandlers[type] || []).push(handler); },
+      };
+      Object.assign(win.visualViewport, { offsetLeft: 0, offsetTop: 0, scale: 1, width: view.width, height: view.height }, view.seen);
+      if (event) { for (const h of seenHandlers[event] || []) h({}); }
+    };
+    setView({});
+    let cwWidget = null;
+    const box = () => {
+      const style = cwWidget.style;
+      if (style.display === "none") return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
+      const rule = String(env.rootEl.shadowRoot.children[0].textContent).match(/\n\.cw-widget \{([^}]*)\}/)[1];
+      const value = (inline, name) => inline || rule.match(new RegExp("[ ;]" + name + ": ([^;]+);"))[1];
+      const length = (term, whole) => parseFloat(term) *
+        (term.endsWith("%") ? whole / 100 : term.endsWith("vw") ? view.vw / 100 : term.endsWith("vh") ? view.vh / 100 : 1);
+      const limit = (text, whole) => Math.min(...text.replace(/^(?:min|calc)\(|\)$/g, "").split(", ").map((part) => {
+        const [a, b] = part.split(" - ");
+        return length(a, whole) - (b ? length(b, whole) : 0);
+      }));
+      const width = Math.min(parseFloat(style.width), limit(value(style.maxWidth, "max-width"), view.width));
+      const height = Math.min(parseFloat(style.height), limit(value(style.maxHeight, "max-height"), view.height));
+      const right = view.width - parseFloat(value(style.right, "right"));
+      const bottom = view.height - parseFloat(value(style.bottom, "bottom"));
+      return { left: right - width, top: bottom - height, right, bottom, width, height };
+    };
+    captured.rectOf = (el) => (el === cwWidget ? box() : null);
+    vm.runInNewContext(WIDGET_SRC, env.sandbox, { filename: "cinatra-widget.js" });
+    await flush();
+    cwWidget = captured.byClass["cw-widget"];
+    const circle = captured.byClass["cw-circle"];
+    const closeBtn = captured.byClass["cw-close"];
+    const corner = captured.byClass["cw-resize"];
+    const page = [env.sandbox.document.body];
+    const onDocument = (type, ev) => { for (const h of captured.documentHandlers[type] || []) h(ev); };
+    const pressOn = (path) => onDocument("pointerdown", { composedPath: () => path });
+    const clickOn = (path, detail = 1) => onDocument("click", { detail, composedPath: () => path });
+    const use = (el, detail = 1) => {
+      if (detail) { pressOn([el, env.rootEl, ...page]); for (const h of el._mousedownHandlers) h({ clientX: 0, clientY: 0, preventDefault() {}, stopPropagation() {} }); onDocument("mouseup", {}); }
+      for (const h of el._clickHandlers) h({ detail, stopPropagation() {} });
+    };
+    use(circle);
+    // The frame speaks on the window, or on a port that it transfers.
+    const frameWin = captured.iframeEl.contentWindow;
+    const portHandlers = [];
+    const port = { posts: [], postMessage(m) { this.posts.push(m); }, addEventListener(type, h) { portHandlers.push(h); }, start() {}, close() {} };
+    let seq = 0;
+    let session = null;
+    const connect = async (onPort) => {
+      const ready = { type: "cinatra.embed.ready", protocolVersion: 2, nonce: "stageNonce0123456789abc", seq };
+      for (const l of env.messageListeners) l({ origin: INSTANCE_ORIGIN, source: frameWin, data: ready, ports: onPort ? [port] : [] });
+      await flush(30);
+      session = { onPort, correlationId: (onPort ? port.posts[0] : captured.windowPosts[0].msg).correlationId };
+    };
+    const reportHeight = async (height) => {
+      const data = { type: "cinatra.embed.resize", protocolVersion: 2, correlationId: session.correlationId, seq: ++seq, height };
+      for (const h of session.onPort ? portHandlers : env.messageListeners) h({ origin: INSTANCE_ORIGIN, source: frameWin, data });
+      await flush();
+    };
+    // Drags the top left corner by (dx, dy). A release beside the panel sends the
+    // click to the page.
+    const dragCorner = (dx, dy, releasedOn) => {
+      const from = box();
+      pressOn([corner, cwWidget, env.rootEl, ...page]);
+      for (const h of corner._mousedownHandlers) h({ clientX: from.left, clientY: from.top, preventDefault() {}, stopPropagation() {} });
+      onDocument("mousemove", { clientX: from.left + dx, clientY: from.top + dy });
+      onDocument("mouseup", {});
+      if (releasedOn) clickOn(releasedOn);
+    };
+    const size = () => { const b = box(); return `${b.width} by ${b.height}`; };
+    const isOpen = () => cwWidget.style.display !== "none" && circle.style.display === "none";
+    // The panel stands 24px from the right and the bottom of the part that shows,
+    // and nothing of it is outside.
+    const onScreen = () => {
+      const b = box();
+      const v = win.visualViewport;
+      return b.right === v.offsetLeft + v.width - 24 && b.bottom === v.offsetTop + v.height - 24 &&
+        b.left >= v.offsetLeft + 24 && b.top >= v.offsetTop + 24;
+    };
+    return { captured, rootEl: env.rootEl, view, setView, box, size, isOpen, onScreen, circle, closeBtn, cwWidget, page, onDocument, pressOn, clickOn, use, connect, reportHeight, dragCorner };
+  }
+
+  // The frame reports the height of its content. The panel adds its own 55px: the
+  // header and the two edges. 500 is between the floor (460) and the cap (752).
+  for (const onPort of [false, true]) {
+    const stage = await openStage({ width: 1280, height: 800, vw: 1280, vh: 800 });
+    await stage.connect(onPort);
+    await stage.reportHeight(500);
+    check(`grow: a content height of 500 gives a panel of 555px (${onPort ? "port" : "window"})`, stage.cwWidget.style.height === "555px");
+    await stage.reportHeight(100);
+    const floor = stage.cwWidget.style.height;
+    await stage.reportHeight(5000);
+    check(`grow: the panel is never lower than 460px and never higher than the window less 48px (${onPort ? "port" : "window"})`,
+      floor === "460px" && stage.cwWidget.style.height === "752px");
+  }
+
+  // A resize drag starts from the size on the screen. The wanted size (580 by 852 here)
+  // is larger than the window allows, so a drag that starts from it does nothing at first.
+  {
+    const stage = await openStage({ width: 500, height: 900, vw: 500, vh: 900 });
+    await stage.connect(false);
+    await stage.reportHeight(5000);
+    const before = stage.size();
+    stage.setView({ height: 700, vh: 700 }, "resize");
+    const capped = stage.size();
+    check("size: a window of 500 by 700px draws the panel 452 by 652px", before === "452 by 852" && capped === "452 by 652");
+    stage.dragCorner(100, 100);
+    check("size: a drag of 100px to the inside makes the panel 100px narrower and 100px lower", stage.size() === "352 by 552");
+    stage.dragCorner(-500, -500);
+    const largest = stage.size();
+    stage.dragCorner(60, 60);
+    check("size: after a drag past both limits the next drag starts from the limits", largest === "452 by 652" && stage.size() === "392 by 592");
+  }
+
+  // The part of the page that the person sees.
+  {
+    const stage = await openStage({ width: 1440, height: 900, vw: 1440, vh: 900 });
+    const opened = stage.size();
+    await stage.connect(false);
+    await stage.reportHeight(5000);
+    check("screen: on a desktop the panel opens at 580 by 460px, grows to 852px and stands where the style sheet puts it",
+      opened === "580 by 460" && stage.size() === "580 by 852" && stage.onScreen() && !stage.cwWidget.style.right && !stage.cwWidget.style.bottom);
+  }
+  {
+    const stage = await openStage({ width: 360, height: 740, vw: 360, vh: 740 });
+    const opened = stage.box();
+    check("screen: on a phone the panel opens at 312 by 460px", stage.size() === "312 by 460" && stage.onScreen());
+    stage.setView({ seen: { width: 360, height: 440 } }, "resize");
+    check("screen: above the on-screen keyboard the panel is 312 by 392px and whole", stage.size() === "312 by 392" && stage.onScreen());
+    stage.setView({ seen: { width: 360, height: 440, offsetTop: 180 } }, "scroll");
+    check("screen: the panel follows the part that shows when the phone moves the page above the keyboard", stage.size() === "312 by 392" && stage.onScreen());
+    stage.setView({ seen: null }, "resize");
+    check("screen: without the keyboard the panel is back at its size and its place", JSON.stringify(stage.box()) === JSON.stringify(opened));
+  }
+  {
+    // A page 500px wide on a phone of 360 by 740px, whose address bar takes 56px.
+    const stage = await openStage({ width: 500, height: 1028, vw: 360, vh: 740, seen: { width: 360, height: 684 } });
+    await stage.connect(false);
+    await stage.reportHeight(5000);
+    check("screen: on a page wider than the phone, with the address bar, the panel is 312 by 636px and whole", stage.size() === "312 by 636" && stage.onScreen());
+    stage.setView({ seen: { width: 360, height: 684, offsetLeft: 140, offsetTop: 344 } }, "scroll");
+    check("screen: the panel follows the part that shows when the person moves over the wide page", stage.size() === "312 by 636" && stage.onScreen());
+    const still = JSON.stringify(stage.box());
+    stage.setView({ seen: { width: 180, height: 342, offsetLeft: 200, offsetTop: 400, scale: 2 } }, "resize");
+    stage.setView({ seen: { width: 180, height: 342, offsetLeft: 160, offsetTop: 350, scale: 2 } }, "scroll");
+    check("screen: the panel stands still when the person zooms in", JSON.stringify(stage.box()) === still);
+    stage.use(stage.closeBtn);
+    stage.use(stage.circle);
+    check("screen: a panel that opens while the person zooms in stands where the style sheet puts it",
+      ["right", "bottom", "maxWidth", "maxHeight"].every((name) => !stage.cwWidget.style[name]));
+  }
+
+  // The click that ends a drag. The browser sends it to the button only when the
+  // release is on the button; else it goes to the page, or there is none.
+  {
+    const stage = await openStage({ width: 1280, height: 800, vw: 1280, vh: 800 });
+    const { circle, closeBtn, page, onDocument } = stage;
+    stage.use(closeBtn);
+    const dragCircle = (x, y) => {
+      stage.pressOn([circle, stage.rootEl, ...page]);
+      for (const h of circle._mousedownHandlers) h({ clientX: 30, clientY: 30, preventDefault() {} });
+      onDocument("mousemove", { clientX: x, clientY: y });
+      onDocument("mouseup", {});
+    };
+    dragCircle(1270, 790);
+    for (const h of circle._clickHandlers) h({ detail: 1, stopPropagation() {} });
+    check("drag: a drag of the round button that ends on the button does not open the panel", !stage.isOpen());
+    dragCircle(1279, 799);
+    stage.clickOn(page);
+    stage.use(circle, 0);
+    check("drag: after a drag of the round button into a corner, the first Enter opens the panel", stage.isOpen());
+
+    stage.dragCorner(-200, -900, page);
+    check("drag: a resize drag past the height limit does not close the panel", stage.isOpen() && stage.box().height === 752);
+    stage.pressOn(page);
+    stage.clickOn(page);
+    check("drag: the next click on the page closes the panel", !stage.isOpen());
+    stage.use(circle);
+    stage.dragCorner(-10, -10); // released outside the browser: no click at all
+    stage.clickOn(page, 0);
+    check("drag: a key that clicks on the page closes the panel, also after a drag", !stage.isOpen());
+    check("drag: the script sees each press before the page can stop it", stage.captured.documentCaptures.pointerdown === true);
   }
 
   console.log(failures === 0 ? "\nALL PASS" : `\n${failures} FAILURE(S)`);

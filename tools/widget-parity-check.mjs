@@ -723,14 +723,23 @@ for (const [part, rules, sel, want, absent] of PRIMITIVE_PARTS) {
 // notice close takes the same dark roles as the header close.
 const stockDark = new Map(darkDecls.map((d) => d.match(/^(--cinatra-widget-[a-z-]+): var\(--cinatra-widget-dark-[a-z-]+, (#[0-9a-f]{6})\)$/)).filter(Boolean).map((m) => [m[1], m[2]]));
 const DARK_PROP = { border: "border-color", outline: "outline-color", background: "background-color" };
+const darkTwins = new Set();
 for (const [sel, decls] of fallbackRules) {
   for (const [prop, value] of decls) {
     for (const m of value.matchAll(/var\((--cinatra-widget-([a-z-]+)),(?:[A-Za-z]+|#[0-9a-f]{6})\)/g)) {
       const darkProp = DARK_PROP[prop] || prop;
+      darkTwins.add(`${sel} | ${darkProp}`);
       const want = `var(--cinatra-widget-dark-${m[2]},${stockDark.get(m[1]) || "?"})`;
       const got = (fallbackDarkRules.get(sel) || new Map()).get(darkProp);
       if (got !== want) primitiveMisses.push(`fallback dark rule: \`${sel}\` ${darkProp} is \`${got}\`, want \`${want}\``);
     }
+  }
+}
+// The dark rule holds nothing else: a selector or a property without such a
+// light rule is a part that no light check above reads.
+for (const [sel, decls] of fallbackDarkRules) {
+  for (const prop of decls.keys()) {
+    if (!darkTwins.has(`${sel} | ${prop}`)) primitiveMisses.push(`fallback dark rule: \`${sel}\` sets ${prop}, no light rule of this selector reads a role for it`);
   }
 }
 // The optional roles: the dark rule of the script gives their stock dark
@@ -745,7 +754,7 @@ for (const [role, hex] of Object.entries(STOCK_DARK)) {
 if (stockDark.get("--cinatra-widget-launcher-border") !== STOCK_DARK_LAUNCHER_EDGE) {
   primitiveMisses.push(`dark rule: the launcher edge falls back to \`${stockDark.get("--cinatra-widget-launcher-border")}\`, the outline Button gives \`${STOCK_DARK_LAUNCHER_EDGE}\``);
 }
-if (fallbackRules.has("#cw-fallback-error .cw-fe-close:hover")) primitiveMisses.push("notice close: a hover rule, the Toast close has none");
+if (/\.cw-fe-close[^{}]*:hover/.test(fallbackCss)) primitiveMisses.push("notice close: a hover rule (light or dark), the Toast close has none");
 if (/--cinatra-widget-launcher[,)]/.test(chromeCssAll + fallbackCss)) primitiveMisses.push("the launcher role is read: the launcher takes the background colour (the frame role)");
 // Both close glyphs are the X of the Toast close: 13px, two strokes, no text.
 // The header lockup is the decided horizontal lockup: the mark and the
@@ -761,7 +770,8 @@ if (!/var WORDMARK_VIEWBOX = '-5\.9 -79 357\.6 90\.2';/.test(code) || !/mkSvg\(5
 // Auto-grow adds the chrome around the frame to the content height the frame
 // reports: the header (padding top and bottom, the 28px close, its bottom
 // edge) and the 1px edge of the border-box panel, top and bottom. The
-// constant must equal it, so a grown frame is exactly the content height.
+// constant must equal it, and the reported height must take it, so a grown
+// frame is exactly the content height.
 {
   const head = chromeRules.get(".cw-panel-header") || new Map();
   const pad = Number(((head.get("padding") || "").match(/^(\d+)px/) || [])[1]);
@@ -772,6 +782,7 @@ if (!/var WORDMARK_VIEWBOX = '-5\.9 -79 357\.6 90\.2';/.test(code) || !/mkSvg\(5
   const want = 2 * pad + closeH + edge + (boxSizing === "border-box" ? 2 * panelEdge : 0);
   const got = Number((code.match(/var CHROME_H = (\d+);/) || [])[1]);
   if (!(want > 0) || got !== want) primitiveMisses.push(`auto-grow: CHROME_H is ${got}, the header and the panel edges are ${want}px`);
+  if (!code.includes("Math.min(height + CHROME_H, maxPanelHeight())")) primitiveMisses.push("auto-grow: the reported height does not take CHROME_H");
 }
 const closeSvgFn = (code.match(/function makeCloseSvg\(\) \{[\s\S]*?\n  \}/) || [""])[0];
 if (!/mkSvg\(13, 13, '0 0 24 24'\)/.test(closeSvgFn) || !closeSvgFn.includes("'M18 6 6 18'") || !closeSvgFn.includes("'m6 6 12 12'")

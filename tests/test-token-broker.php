@@ -639,9 +639,9 @@ check('the notice text, the notice close and the fallback button take explicit v
     && strpos($theme_light_code, "\tpadding: 0;\n\tmargin: 0;\n\tbox-sizing: border-box;\n\tmin-width: 0;\n\tmin-height: 0;\n\tline-height: 0;\n\tbox-shadow: 0 4px 16px rgba(0, 0, 0, .18);\n}") !== false);
 check('the notice close keeps its 13px glyph with a 24px hit area: 5.5px padding, the same negative margin on every side, so the close takes 13px of the row',
     strpos($theme_light_code, "\tpadding: 5.5px;\n\tmargin: -5.5px;\n") !== false);
-check('the notice close is the bare close of the Toast: on focus it is opaque with a 1px outline in the ring role',
+check('the notice close is the bare close of the Toast: on focus it is opaque with a 1px outline in the ring role, and it has no hover rule, light or dark',
     strpos($theme_light_code, "#cw-fallback-error .cw-fe-close:focus-visible {\n\topacity: 1;\n\toutline: 1px solid " . $theme_ring_ref . ";\n\toutline-offset: 0;\n}") !== false
-    && strpos($theme_light_code, '.cw-fe-close:hover') === false
+    && preg_match('/\.cw-fe-close[^{}]*:hover/', (string) $theme_css_code) === 0
     && strpos($theme_light_code, "opacity: .55;") !== false);
 check('in dark the focus reads the dark ring and the dark halo, with the stock neutral dark values as fallback',
     substr_count($theme_dark_block, 'border-color: var(--cinatra-widget-dark-ring, #8fb0cc);') === 1
@@ -715,11 +715,21 @@ check('the not-loaded notice says the assistant has not loaded, the same text as
     && strpos($theme_pot, 'msgid "Cinatra is reachable but the assistant has not loaded yet. Try refreshing the page."') !== false
     && strpos($theme_fb_js . $theme_php_src . $theme_pot, 'the widget has not loaded') === false);
 check('auto-grow adds the chrome around the frame (55px: the 53px header and the 1px panel edge top and bottom)',
-    strpos((string) $theme_widget_js, "var CHROME_H = 55;") !== false);
+    strpos((string) $theme_widget_js, "var CHROME_H = 55;") !== false
+    && strpos((string) $theme_widget_js, 'Math.min(height + CHROME_H, maxPanelHeight())') !== false);
 // The notice is the Toast: one row with the icon, the one message line and
 // the X close of the Toast. No title line, no text glyph.
 $theme_tpl = (string) file_get_contents(__DIR__ . '/../cinatra.php');
 $theme_x = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
+// The script writes the reason into #cw-fe-msg, so the message stands between
+// the icon and the close, in the row.
+$theme_row = '~<div id="cw-fallback-error">\s*<div class="cw-fe-row">\s*<svg class="cw-fe-icon"[^>]*>(?:(?!</svg>).)*</svg>\s*'
+    . '<p class="cw-fe-msg" id="cw-fe-msg"><\?php echo esc_html__\( \'Could not connect to your Cinatra instance\.\', \'cinatra\' \); \?></p>\s*'
+    . '<button type="button" class="cw-fe-close" id="cw-fe-close"~s';
+check('the message is in the row of the notice, after the icon and before the close',
+    preg_match_all($theme_row, $theme_tpl) === 1
+    && substr_count($theme_tpl, 'id="cw-fe-msg"') === 1
+    && strpos($theme_fb_js, "document.getElementById('cw-fe-msg')") !== false);
 check('the notice is one Toast row: the icon, the message and the 13px X close, with no title and no text glyph',
     strpos($theme_tpl, 'class="cw-fe-row"') !== false
     && strpos($theme_tpl, '<svg class="cw-fe-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>') !== false
