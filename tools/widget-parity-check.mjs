@@ -437,8 +437,8 @@ assert(
 //
 // The check reads the DECLARATIONS of the chrome style sheet, not only the
 // text for a hex pattern: `background: red` and `RGB(255 0 0)` are literals
-// too. A colour property may hold only theme references (plus `none`, `solid`
-// and a pixel length); a colour slot is `background-color`, never the
+// too. A colour property may hold only theme references (plus `none`, `solid`,
+// a pixel length, and `transparent` in a border); a colour slot is `background-color`, never the
 // `background` shorthand, so a property value can never start a request with
 // `url()`. Two colour functions stay: the black alpha of a `box-shadow`, in
 // that property only, and the header hover (HEADER_HOVER), as that one text
@@ -521,7 +521,7 @@ const codeOutsideChromeCss = code.replace(styleArray, "");
 const scriptColourHit = (codeOutsideChromeCss.match(ANY_COLOUR_VALUE_RE) || [])[0] || "";
 const styleColourWrite = (code.match(/\.style\s*\.\s*(?:color|background|backgroundColor|backgroundImage|borderColor|border|outline|fill|stroke)\s*=/) || [])[0] || "";
 assert(
-  "0d — outside the dark rule the colour properties of the chrome hold no literal but the black of the box shadows and the stock fallbacks of four optional roles: each colour reads a custom property of the widget theme",
+  "0d — outside the dark rule the colour properties of the chrome hold no literal but the black of the box shadows, the stock fallbacks of four optional roles and `transparent` in a border",
   chromeCss.length > 0 &&
     badColourDecls.length === 0 &&
     scriptColourHit === "" &&

@@ -1140,9 +1140,10 @@ async function main() {
   // -------------------------------------------------------------------------
   // A GROUND AND THE SIGN ON IT. The theme of this check has a hover pair of its own: a
   // dark ground with a white ink in light, a light ground with a black ink in dark. It
-  // comes from an older instance (the eleven required colours only) and from one that also
-  // sends the header hover. The check reads the rules of both style sheets, resolves var()
-  // and color-mix() of greys itself, and compares the colours. Nothing is drawn.
+  // comes from an older instance (eight of the eleven required colours) and from one that
+  // also sends the header hover. The check reads the first `background-color` and `color`
+  // of each listed selector in both style sheets, resolves var() and color-mix() of greys
+  // itself, and compares the colours. Nothing is drawn.
   // -------------------------------------------------------------------------
   {
     const captured = newCaptured();

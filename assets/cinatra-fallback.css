@@ -28,8 +28,8 @@
  *
  * Host rules: this chrome is in the document of the host page, so an element
  * rule of the host (`p`, `button`) reaches it. The rules here are id
- * selectors, which win over an element selector, and set each property such
- * a rule changes: the font, size, line height, colour, margin and padding of
+ * selectors, which win over an element selector, and set these properties:
+ * the font, size, line height, colour, margin and padding of
  * the notice text, and the box, minimum size, padding, margin and shadow of
  * the two buttons. No rule needs !important.
  *

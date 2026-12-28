@@ -534,8 +534,8 @@
   // dark values of the dark rule (see DARK HOST PAGE), the stock neutral
   // light values of four optional roles (ring #44657f, ring-halo #c7d1d9,
   // edge #f3f3f3, ring-halo-header #c0cad2) as their
-  // fallbacks, and the black of the panel
-  // shadow (two layers of `rgba(0,0,0,0.1)`). The shadow literals are the
+  // fallbacks, and the black of the panel and launcher
+  // shadows (`rgba(0,0,0,0.1)` twice, `rgba(0,0,0,0.18)`). The shadow literals are the
   // only colour literals that are not a theme value. These four roles have
   // a literal fallback because a system colour gives no ring or edge that
   // reads on its ground, and an instance released before these roles sends
@@ -1878,8 +1878,8 @@
   // Event wiring
   // ---------------------------------------------------------------------------
   // The control that the person used goes away, so the focus moves to the control
-  // that takes its place. The ring shows for a keyboard only (`detail` is 0 when a
-  // key makes the click), as on a control that a mouse focuses. A click on the page
+  // that takes its place. The script asks for the ring (focusVisible) only after a
+  // click of a key (`detail` is 0 then). A click on the page
   // (below) also closes the panel; the focus then stays where the person clicked.
   // The click that ends a drag does not open the panel. A drag that ends beside the
   // button sends no such click, so a key never counts as the end of a drag.
