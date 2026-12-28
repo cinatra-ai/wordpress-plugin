@@ -699,10 +699,10 @@ const PRIMITIVE_PARTS = [
     flex: "1", "min-width": "0", "overflow-wrap": "anywhere",
   }, []],
   ["notice close (Toast close)", fallbackRules, "#cw-fallback-error .cw-fe-close", TOAST_CLOSE, ["border-radius"]],
-  // The panel opens at 580 by 460px, 24px from the right and 12px above the launcher (bottom 24 + 60
-  // + 12 = 96px). It never runs past the viewport: at most the viewport less 24px on each side.
+  // The panel opens at 580 by 460px in the place of the launcher, 24px from the right and the bottom.
+  // It never runs past the viewport: at most the viewport less 24px on each side.
   ["open panel fits the viewport", chromeRules, ".cw-widget", {
-    position: "fixed", bottom: "96px", right: "24px", "max-width": "calc(100vw - 48px)", "max-height": "calc(100vh - 120px)",
+    position: "fixed", bottom: "24px", right: "24px", "max-width": "calc(100vw - 48px)", "max-height": "calc(100% - 48px)",
   }, []],
   ["notice close focus", fallbackRules, "#cw-fallback-error .cw-fe-close:focus-visible", TOAST_CLOSE_FOCUS, []],
 ];

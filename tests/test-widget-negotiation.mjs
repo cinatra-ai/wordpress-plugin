@@ -89,6 +89,7 @@ function makeEnv(fetchImpl, sharedRoot, captured, configOverrides, windowOverrid
       parentNode: null,
       _clickHandlers: [],
       _loadHandlers: [],
+      _mousedownHandlers: [],
       set className(v) {
         this._className = v;
         if (captured) { captured.byClass[v] = this; }
@@ -114,6 +115,8 @@ function makeEnv(fetchImpl, sharedRoot, captured, configOverrides, windowOverrid
           if (captured) { captured.clickHandlers.push(handler); }
         } else if (type === "load") {
           this._loadHandlers.push(handler);
+        } else if (type === "mousedown") {
+          this._mousedownHandlers.push(handler);
         }
       },
       removeEventListener() {},
@@ -124,7 +127,10 @@ function makeEnv(fetchImpl, sharedRoot, captured, configOverrides, windowOverrid
         if (isRoot) { this.shadowRoot = sh; }
         return sh;
       },
-      focus() {},
+      // Records who took the focus and whether the element was displayed then.
+      focus(options) {
+        if (captured) { captured.focused.push({ el: this, shown: this.style.display !== "none", ring: options && options.focusVisible }); }
+      },
       getBoundingClientRect() { return { left: 0, top: 0, width: 0, height: 0 }; },
     };
     if ((tag || "div") === "iframe") {
@@ -147,7 +153,9 @@ function makeEnv(fetchImpl, sharedRoot, captured, configOverrides, windowOverrid
     createElement(tag) { return makeStubEl(false, tag); },
     createElementNS() { return makeStubEl(false, "svg"); },
     querySelector() { return null; },
-    addEventListener() {},
+    addEventListener(type, handler) {
+      if (captured) { (captured.documentHandlers[type] = captured.documentHandlers[type] || []).push(handler); }
+    },
     head: makeStubEl(),
     body: makeStubEl(),
     readyState: "complete",
@@ -228,7 +236,7 @@ function makeEnv(fetchImpl, sharedRoot, captured, configOverrides, windowOverrid
 async function flush(n) { for (let i = 0; i < (n || 20); i++) { await Promise.resolve(); } }
 
 function newCaptured() {
-  return { clickHandlers: [], byClass: {}, iframeEl: null, iframeSrc: null, windowPosts: [], invalidations: [] };
+  return { focused: [], documentHandlers: {}, clickHandlers: [], byClass: {}, iframeEl: null, iframeSrc: null, windowPosts: [], invalidations: [] };
 }
 
 // Boot the IIFE and settle the microtask queue. The shell mounts synchronously;
@@ -490,12 +498,12 @@ async function main() {
 
     // (7) resize: an in-range height ABOVE the panel cap is CLAMPED (not trusted);
     //     a height OVER the schema max is REJECTED. maxPanelHeight() ==
-    //     innerHeight(800) - 120 == 680; RESIZE_MAX_HEIGHT == 20000.
+    //     innerHeight(800) - 48 == 752; RESIZE_MAX_HEIGHT == 20000.
     const cwWidget = captured.byClass["cw-widget"];
     deliverToWindow({ origin: INSTANCE_ORIGIN, source: frameWin, data: { type: "cinatra.embed.resize", protocolVersion: 2, correlationId, seq: 1, height: 5000 } });
     await flush();
     const clampedH = cwWidget && parseInt(String(cwWidget.style.height || "0"), 10);
-    check("bridge: in-range resize height above the cap is CLAMPED (<= 680px)", typeof clampedH === "number" && clampedH > 0 && clampedH <= 680);
+    check("bridge: in-range resize height above the cap is CLAMPED (exactly 752px)", clampedH === 752);
     deliverToWindow({ origin: INSTANCE_ORIGIN, source: frameWin, data: { type: "cinatra.embed.resize", protocolVersion: 2, correlationId, seq: 2, height: 999999 } });
     await flush();
     const afterOverMax = cwWidget && parseInt(String(cwWidget.style.height || "0"), 10);
@@ -832,7 +840,7 @@ async function main() {
     await flush();
     const after = cwWidget && parseInt(String(cwWidget.style.height || "0"), 10);
     check("inbound: a PORT uplink carrying a bearer is DROPPED (the clean one before it still applied)",
-      clean === 680 && after === 680);
+      clean === 752 && after === 752);
   }
 
   // -------------------------------------------------------------------------
@@ -938,15 +946,15 @@ async function main() {
     port._fromIframe({ type: "cinatra.embed.resize", protocolVersion: 2, correlationId, seq: 1, height: 5000 });
     await flush();
     const clampedH = cwWidget && parseInt(String(cwWidget.style.height || "0"), 10);
-    check("§12b: a PORT-delivered uplink is handled (resize clamped to 680px)", clampedH === 680);
+    check("§12b: a PORT-delivered uplink is handled (resize clamped to 752px)", clampedH === 752);
 
     // (3) A WINDOW-delivered uplink in PORT mode is IGNORED (no transport split):
     //     height 100 would clamp to MIN_PANEL_HEIGHT (460) if wrongly processed;
-    //     it stays 680 because the window path is inert once a port is bound.
+    //     it stays 752 because the window path is inert once a port is bound.
     deliverToWindow({ origin: INSTANCE_ORIGIN, source: frameWin, data: { type: "cinatra.embed.resize", protocolVersion: 2, correlationId, seq: 2, height: 100 } });
     await flush();
     const afterWindowUplink = cwWidget && parseInt(String(cwWidget.style.height || "0"), 10);
-    check("§12b: a WINDOW-delivered uplink in PORT mode is IGNORED (height unchanged)", afterWindowUplink === 680);
+    check("§12b: a WINDOW-delivered uplink in PORT mode is IGNORED (height unchanged)", afterWindowUplink === 752);
 
     // (4) A REPLAYED READY (same nonce, even with a fresh port) is IGNORED on the
     //     port transport too: the replay can neither draw a second context nor
@@ -990,6 +998,77 @@ async function main() {
         port.closed === true && port.posts.length === 1 &&
         captured.windowPosts.length === 0,
     );
+  }
+
+  // -------------------------------------------------------------------------
+  // THE OPEN PANEL TAKES THE PLACE OF THE ROUND BUTTON. While the panel is open
+  // the button is not displayed, so it is also out of the tab order and out of
+  // the accessibility tree. The close control brings it back, and only then
+  // gives it the focus: a hidden element cannot take the focus. The stubs have
+  // no layout, so the place and the limits of the panel are read from its rule.
+  // -------------------------------------------------------------------------
+  {
+    const captured = newCaptured();
+    const env = makeEnv(() => Promise.resolve({ ok: true, status: 200 }), undefined, captured);
+    vm.runInNewContext(WIDGET_SRC, env.sandbox, { filename: "cinatra-widget.js" });
+    await flush();
+    const circle = captured.byClass["cw-circle"];
+    const cwWidget = captured.byClass["cw-widget"];
+    const closeBtn = captured.byClass["cw-close"];
+    // `detail` is 1 for a click with the mouse and 0 for a click that a key makes.
+    const press = (el, detail = 1) => { for (const h of el._clickHandlers) h({ detail, stopPropagation() {} }); };
+    const onDocument = (type, ev) => { for (const h of captured.documentHandlers[type] || []) h(ev); };
+    const shown = (el) => el.style.display !== "none";
+
+    check("swap: closed, the round button shows and the panel does not", shown(circle) && !shown(cwWidget));
+
+    press(circle);
+    check("swap: open, the panel shows and the round button is not displayed", shown(cwWidget) && !shown(circle));
+    check("swap: on opening the focus goes to the close control in the panel",
+      captured.focused.length === 1 && captured.focused[0].el === closeBtn && captured.focused[0].shown);
+
+    press(closeBtn);
+    check("swap: the close control brings the round button back", shown(circle) && !shown(cwWidget));
+    check("swap: on closing the focus returns to the round button, which shows again before it takes the focus",
+      captured.focused.length === 2 && captured.focused[1].el === circle && captured.focused[1].shown);
+
+    // The focus ring is for the keyboard.
+    press(circle, 0);
+    press(closeBtn, 0);
+    check("swap: the focus shows its ring for the keyboard only",
+      captured.focused.map((f) => f.ring).join() === "false,false,true,true");
+
+    // A click on the page closes the panel too. The focus stays where the person
+    // clicked (a text field, for example).
+    press(circle);
+    const focusedBefore = captured.focused.length;
+    onDocument("click", { composedPath: () => [env.sandbox.document.body] });
+    check("swap: a click on the page closes the panel, shows the round button and does not take the focus",
+      shown(circle) && !shown(cwWidget) && captured.focused.length === focusedBefore);
+
+    // A dragged button: the panel opens at its own place all the same, and the
+    // button comes back to where the person put it.
+    for (const h of circle._mousedownHandlers) h({ clientX: 10, clientY: 10, preventDefault() {} });
+    onDocument("mousemove", { clientX: 210, clientY: 110 });
+    onDocument("mouseup", {});
+    press(circle); // the click that ends the drag: it does not open the panel
+    const closedAfterDrag = shown(circle) && !shown(cwWidget);
+    press(circle);
+    const panelMoved = ["left", "top", "right", "bottom"].some((side) => cwWidget.style[side] !== undefined);
+    const hiddenAfterDrag = shown(cwWidget) && !shown(circle);
+    press(closeBtn);
+    check("swap: a dragged button does not move the panel, and comes back where the person put it",
+      closedAfterDrag && hiddenAfterDrag && !panelMoved && shown(circle) &&
+        circle.style.left === "200px" && circle.style.top === "100px");
+
+    // The place and the limits. The width limit is what a phone 360px wide gets:
+    // 360 - 48 = 312px, 24px on the left and on the right.
+    const css = String(env.rootEl.shadowRoot.children[0].textContent);
+    const panelRule = (css.match(/\n\.cw-widget \{([^}]*)\}/) || ["", ""])[1];
+    check("swap: the panel stands 24px from the bottom and from the right",
+      /position: fixed; bottom: 24px; right: 24px;/.test(panelRule));
+    check("swap: the panel keeps 24px on each side of a narrow or low screen",
+      /max-width: calc\(100vw - 48px\);/.test(panelRule) && /max-height: calc\(100% - 48px\);/.test(panelRule));
   }
 
   console.log(failures === 0 ? "\nALL PASS" : `\n${failures} FAILURE(S)`);

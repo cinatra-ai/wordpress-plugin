@@ -498,7 +498,8 @@
   // ---------------------------------------------------------------------------
   // CSS
   // Collapsed: single logo circle (position:fixed, bottom-right).
-  // Expanded:  .cw-widget (panel), same anchor. The conversation body is the
+  // Expanded:  .cw-widget (panel), same anchor: it takes the place of the
+  //            circle, which is not displayed then. The conversation body is the
   //            mounted <iframe>; the textarea/submit live INSIDE the iframe.
   //            Drag the top-left corner (.cw-resize) to resize width + panel height.
   // ---------------------------------------------------------------------------
@@ -585,13 +586,15 @@
     '.cw-circle:hover { background-color: var(--cinatra-widget-hover, ButtonFace); }',
     '.cw-circle:focus-visible { border-color: var(--cinatra-widget-ring, #44657f); outline: 3px solid var(--cinatra-widget-ring-halo, #c7d1d9); outline-offset: 0; }',
 
-    /* Expanded widget: position:fixed container. It opens at 580 by 460px,
-       24px from the right and 12px above the launcher (24 + 60 + 12 = 96px
-       from the bottom; new), and never runs past the
-       viewport: at most the viewport less 24px on each side. */
+    /* Expanded widget: position:fixed container. It opens at 580 by 460px in
+       the place of the launcher, 24px from the right and the bottom (new), and
+       never runs past the viewport: at most the viewport less 24px on each
+       side. The height is a percentage: 100vh is higher than the screen of a
+       phone that shows its address bar, and the header with the close control
+       would leave the screen. */
     '.cw-widget {',
-    '  position: fixed; bottom: 96px; right: 24px;',
-    '  max-width: calc(100vw - 48px); max-height: calc(100vh - 120px);',
+    '  position: fixed; bottom: 24px; right: 24px;',
+    '  max-width: calc(100vw - 48px); max-height: calc(100% - 48px);',
     '  z-index: 10000000;',
     '}',
 
@@ -789,7 +792,7 @@
   var MIN_PANEL_HEIGHT = 460;
   var userResizedPanel = false;   // a manual drag pins the height (disables auto-grow)
 
-  function maxPanelHeight() { return Math.max(MIN_PANEL_HEIGHT, window.innerHeight - 120); }
+  function maxPanelHeight() { return Math.max(MIN_PANEL_HEIGHT, window.innerHeight - 48); }
 
   function setWidgetSize() {
     cwWidget.style.width = currentWidth + 'px';
@@ -1787,10 +1790,13 @@
   // iframe off every admin page load while still tying the mount to a plain user
   // gesture; from then on the frame persists across open/collapse so the
   // conversation (and the person's frame-held session) survives closing the panel.
+  //
+  // The panel takes the place of the circle: the circle is not displayed while
+  // the panel is open, so it is out of the tab order and of the accessibility tree.
   // ---------------------------------------------------------------------------
   function openWidget() {
     isOpen = true;
-    circle.style.zIndex = '9999990';
+    circle.style.display = 'none';
     setWidgetSize();
     cwWidget.style.display = 'block';
     mountBridgeIframe();
@@ -1799,17 +1805,25 @@
   function collapseWidget() {
     isOpen = false;
     cwWidget.style.display = 'none';
-    circle.style.zIndex = '';
+    circle.style.display = '';
   }
 
   // ---------------------------------------------------------------------------
   // Event wiring
   // ---------------------------------------------------------------------------
+  // The control that the person used goes away, so the focus moves to the control
+  // that takes its place. The ring shows for a keyboard only (`detail` is 0 when a
+  // key makes the click), as on a control that a mouse focuses. A click on the page
+  // (below) also closes the panel; the focus then stays where the person clicked.
   circle.addEventListener('click', function(e) {
     if (circleDragMoved) { circleDragMoved = false; e.stopPropagation(); return; }
-    if (isOpen) { collapseWidget(); } else { openWidget(); }
+    openWidget();
+    closeBtn.focus({ focusVisible: !e.detail });
   });
-  closeBtn.addEventListener('click', function() { collapseWidget(); });
+  closeBtn.addEventListener('click', function(e) {
+    collapseWidget();
+    circle.focus({ focusVisible: !e.detail });
+  });
 
   // NOTE (cinatra#2674): there is deliberately NO second window 'message'
   // listener here. Protocol 1 kept one for the hosted sign-in popup, because the
