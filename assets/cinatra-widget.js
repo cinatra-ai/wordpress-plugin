@@ -516,8 +516,8 @@
   //     role), drawn as an opaque 1px border; every other edge keeps the
   //     border role;
   //   - the close control is the ghost icon Button, size icon-sm (28px, a 1px
-  //     transparent border): the foreground at rest. On hover it takes the
-  //     hover ink on the hover-header role: the header ground equals the
+  //     transparent border): the foreground, at rest and on hover. Its hover
+  //     ground is the hover-header role: the header ground equals the
   //     ghost hover ground (in retro light the two are 1.03:1 apart, which
   //     does not show either), so the close hovers as the secondary Button on a
   //     muted ground (the ground mixed with 5% foreground). Its glyph is the X of the Toast close: an inline SVG, 13px,
@@ -532,14 +532,22 @@
   // COLOURS: each theme colour is a custom property of the widget theme
   // (`--cinatra-widget-*`). The colour literals of this script are the stock
   // dark values of the dark rule (see DARK HOST PAGE), the stock neutral
-  // light values of the optional roles (ring #44657f, ring-halo #c7d1d9,
-  // edge #f3f3f3, ring-halo-header #c0cad2, hover-header #e7e7e7) as their
+  // light values of four optional roles (ring #44657f, ring-halo #c7d1d9,
+  // edge #f3f3f3, ring-halo-header #c0cad2) as their
   // fallbacks, and the black of the panel
   // shadow (two layers of `rgba(0,0,0,0.1)`). The shadow literals are the
-  // only colour literals that are not a theme value. The optional roles have
+  // only colour literals that are not a theme value. These four roles have
   // a literal fallback because a system colour gives no ring or edge that
   // reads on its ground, and an instance released before these roles sends
   // none: the chrome then keeps the values of the default theme.
+  //
+  // A GROUND AND ITS SIGN ARE ONE PAIR, from one source. The hover ground goes
+  // with the hover ink (the launcher). The hover-header ground goes with the
+  // foreground (the close control), because it is the header mixed with 5% of
+  // the foreground. When the instance sends no hover-header, the browser mixes
+  // it from the header and the foreground in use, so both still come from the
+  // theme, or both from the fallback. A browser without color-mix() draws no
+  // hover ground there.
   //
   // The CMS server reads the theme of the instance and prints the properties
   // on the host element; a custom property inherits into the shadow tree
@@ -558,7 +566,9 @@
   // both. When the instance sends no dark value
   // (format 1, or no theme), each role falls back to the dark value of the
   // default theme (the stock shadcn neutral pack, `.dark`, composited to opaque
-  // the same way the instance composites its values). A property declared on
+  // the same way the instance composites its values). Only hover-header has no
+  // value there: the close control then mixes it from the dark header and the
+  // dark foreground, as in light. A property declared on
   // an element wins over the value it would inherit from the host element, so
   // no `!important` is needed. Only CSS switches the mode; the script sets no
   // colour and needs no matchMedia listener.
@@ -583,7 +593,7 @@
     '  touch-action: none;',
     '}',
     '.cw-circle svg { width: 28px; height: 28px; }',
-    '.cw-circle:hover { background-color: var(--cinatra-widget-hover, ButtonFace); }',
+    '.cw-circle:hover { background-color: var(--cinatra-widget-hover, ButtonFace); color: var(--cinatra-widget-hover-foreground, ButtonText); }',
     '.cw-circle:focus-visible { border-color: var(--cinatra-widget-ring, #44657f); outline: 3px solid var(--cinatra-widget-ring-halo, #c7d1d9); outline-offset: 0; }',
 
     /* Expanded widget: position:fixed container. It opens at 580 by 460px in
@@ -635,7 +645,7 @@
     '  color: var(--cinatra-widget-foreground, CanvasText);',
     '  display: flex; align-items: center; justify-content: center; flex-shrink: 0;',
     '}',
-    '.cw-close:hover { background-color: var(--cinatra-widget-hover-header, #e7e7e7); color: var(--cinatra-widget-hover-foreground, ButtonText); }',
+    '.cw-close:hover { background-color: var(--cinatra-widget-hover-header, color-mix(in oklch, var(--cinatra-widget-header, Canvas), var(--cinatra-widget-foreground, CanvasText) 5%)); }',
     '.cw-close:focus-visible { border-color: var(--cinatra-widget-ring, #44657f); outline: 3px solid var(--cinatra-widget-ring-halo-header, #c0cad2); outline-offset: 0; }',
 
     /* Conversation body: the sandboxed embed iframe fills the panel body. */
@@ -675,7 +685,7 @@
     '    --cinatra-widget-ring-halo: var(--cinatra-widget-dark-ring-halo, #323c44);',
     '    --cinatra-widget-edge: var(--cinatra-widget-dark-edge, #222222);',
     '    --cinatra-widget-ring-halo-header: var(--cinatra-widget-dark-ring-halo-header, #464f58);',
-    '    --cinatra-widget-hover-header: var(--cinatra-widget-dark-hover-header, #2f2f2f);',
+    '    --cinatra-widget-hover-header: var(--cinatra-widget-dark-hover-header);',
     '  }',
     '}',
   ].join('\n');

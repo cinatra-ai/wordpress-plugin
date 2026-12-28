@@ -2480,9 +2480,9 @@ add_action( 'add_option_cinatra_instance_id', 'cinatra_on_instance_identity_adde
 // THE OPTIONAL ROLES. The instance adds the ring, the ring halo, the panel
 // edge, the halo and the hover over the header in format 2
 // (cinatra_widget_theme_optional_roles()). An instance released before them
-// sends none, and the theme still applies. The focus, the header hover and
-// the panel edge then show the stock neutral values of the style sheet and
-// the script.
+// sends none, and the theme still applies. The focus and the panel edge then
+// show the stock neutral values of the style sheet and the script, and the
+// header hover is mixed from the header and the text colour of the theme.
 // ---------------------------------------------------------------------------
 
 /**

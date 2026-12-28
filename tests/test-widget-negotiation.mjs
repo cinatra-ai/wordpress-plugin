@@ -40,6 +40,8 @@ const WIDGET_SRC = fs.readFileSync(
   "utf8",
 );
 
+const FALLBACK_CSS = fs.readFileSync(path.join(__dirname, "..", "assets", "cinatra-fallback.css"), "utf8");
+
 const INSTANCE_ORIGIN = "https://instance.example";
 const ID_PATTERN = /^[A-Za-z0-9_-]{22,128}$/;
 
@@ -127,8 +129,8 @@ function makeEnv(fetchImpl, sharedRoot, captured, configOverrides, windowOverrid
         if (isRoot) { this.shadowRoot = sh; }
         return sh;
       },
-      // Records who took the focus and whether the element was displayed then. An
-      // element inside a parent that is not displayed cannot take the focus.
+      // Records each call of focus(), the focusVisible it was handed, and whether the
+      // element and its parents were displayed then. No focus and no ring is modelled.
       focus(options) {
         let shown = true;
         for (let el = this; el; el = el.parentNode) { if (el.style.display === "none") shown = false; }
@@ -1013,9 +1015,8 @@ async function main() {
 
   // -------------------------------------------------------------------------
   // THE OPEN PANEL TAKES THE PLACE OF THE ROUND BUTTON. While the panel is open
-  // the button is not displayed, so it is also out of the tab order and out of
-  // the accessibility tree. The close control brings it back, and only then
-  // gives it the focus: a hidden element cannot take the focus. The stubs have
+  // the button has display: none. The close control brings it back, and only then
+  // calls focus() on it: a hidden element cannot take the focus. The stubs have
   // no layout, so the place and the limits of the panel are read from its rule.
   // -------------------------------------------------------------------------
   {
@@ -1035,36 +1036,34 @@ async function main() {
 
     press(circle);
     check("swap: open, the panel shows and the round button is not displayed", shown(cwWidget) && !shown(circle));
-    check("swap: on opening the focus goes to the close control in the panel",
+    check("swap: on opening the script calls focus() on the close control, which is displayed by then",
       captured.focused.length === 1 && captured.focused[0].el === closeBtn && captured.focused[0].shown);
 
     press(closeBtn);
     check("swap: the close control brings the round button back", shown(circle) && !shown(cwWidget));
-    check("swap: on closing the focus returns to the round button, which shows again before it takes the focus",
+    check("swap: on closing the script calls focus() on the round button, which is displayed again by then",
       captured.focused.length === 2 && captured.focused[1].el === circle && captured.focused[1].shown);
 
-    // The focus ring is for the keyboard.
     press(circle, 0);
     press(closeBtn, 0);
-    check("swap: the focus shows its ring for the keyboard only",
+    check("swap: focus() is handed focusVisible false after a click of a mouse and true after a click of a key",
       captured.focused.map((f) => f.ring).join() === "false,false,true,true");
 
-    // A click on the page closes the panel too. The focus stays where the person
-    // clicked (a text field, for example).
+    // A click on the page closes the panel too.
     press(circle);
     const focusedBefore = captured.focused.length;
     onDocument("click", { composedPath: () => [env.sandbox.document.body] });
-    check("swap: a click on the page closes the panel, shows the round button and does not take the focus",
+    check("swap: a click on the page closes the panel, shows the round button and calls no focus()",
       shown(circle) && !shown(cwWidget) && captured.focused.length === focusedBefore);
 
     // The style sheet holds the place of a button that nobody dragged.
     const onResize = () => { for (const h of captured.resizeHandlers) h({}); };
     onResize();
-    check("swap: a resize of the browser window does not move a button that nobody dragged",
+    check("swap: a resize of the browser window sets no inline place on a button that nobody dragged",
       captured.resizeHandlers.length === 1 && circle.style.left === undefined && circle.style.top === undefined);
 
     // The frame asks to open the panel. The round button goes away, so a focus on
-    // it moves to the close control; a focus somewhere else stays where it is.
+    // it has to move to the close control.
     const frameWin = captured.iframeEl.contentWindow;
     const fromFrame = (data) => {
       for (const l of env.messageListeners) l({ origin: INSTANCE_ORIGIN, source: frameWin, data: { protocolVersion: 2, ...data } });
@@ -1081,14 +1080,13 @@ async function main() {
       return { opened, moved };
     };
     const fromButton = askToOpen(1, circle);
-    check("swap: the frame opens the panel while the round button has the focus: the focus goes to the close control",
+    check("swap: the frame opens the panel while the round button has the focus: the script calls focus() on the close control",
       fromButton.opened && fromButton.moved.length === 1 && fromButton.moved[0].el === closeBtn && fromButton.moved[0].shown);
     const fromPage = askToOpen(2, null);
-    check("swap: the frame opens the panel while the focus is somewhere else: the focus does not move",
+    check("swap: the frame opens the panel while no element of the widget has the focus: the script calls no focus()",
       fromPage.opened && fromPage.moved.length === 0);
 
-    // A dragged button: the panel opens at its own place all the same, and the
-    // button comes back to where the person put it.
+    // A dragged button.
     for (const h of circle._mousedownHandlers) h({ clientX: 10, clientY: 10, preventDefault() {} });
     onDocument("mousemove", { clientX: 210, clientY: 110 });
     onDocument("mouseup", {});
@@ -1098,7 +1096,7 @@ async function main() {
     const panelMoved = ["left", "top", "right", "bottom"].some((side) => cwWidget.style[side]);
     const hiddenAfterDrag = shown(cwWidget) && !shown(circle);
     press(closeBtn);
-    check("swap: a dragged button does not move the panel, and comes back where the person put it",
+    check("swap: a dragged button sets no inline place on the panel, and keeps its own inline place (200px, 100px) when it comes back",
       closedAfterDrag && hiddenAfterDrag && !panelMoved && shown(circle) &&
         circle.style.left === "200px" && circle.style.top === "100px");
 
@@ -1106,22 +1104,21 @@ async function main() {
     env.sandbox.window.innerWidth = 150;
     env.sandbox.window.innerHeight = 120;
     onResize();
-    check("swap: a dragged button stays inside a browser window that becomes smaller",
+    check("swap: in a browser window of 150 by 120px a dragged button of 60px gets the place 90px, 60px",
       circle.style.left === "90px" && circle.style.top === "60px");
 
-    // The place and the limits. The width limit is what a phone 360px wide gets:
-    // 360 - 48 = 312px, 24px on the left and on the right.
+    // The place and the limits, read from the text of the rule.
     const css = String(env.rootEl.shadowRoot.children[0].textContent);
     const panelRule = (css.match(/\n\.cw-widget \{([^}]*)\}/) || ["", ""])[1];
-    check("swap: the panel stands 24px from the bottom and from the right",
+    check("swap: the rule of the panel names bottom: 24px and right: 24px",
       /position: fixed; bottom: 24px; right: 24px;/.test(panelRule));
-    check("swap: the panel keeps 24px on each side of a narrow or low screen",
+    check("swap: the rule of the panel names its two limits, the window less 48px",
       /max-width: calc\(100vw - 48px\);/.test(panelRule) && /max-height: min\(100% - 48px, 100vh - 48px\);/.test(panelRule));
   }
 
   // -------------------------------------------------------------------------
-  // THE NAME OF THE ROUND BUTTON for a screen reader is the name of the fallback
-  // button, which the CMS prints on the same page in the language of the site.
+  // THE NAME OF THE ROUND BUTTON (aria-label) is the name of the fallback button,
+  // which the CMS prints on the same page.
   // -------------------------------------------------------------------------
   {
     const nameOfButton = async (fallbackBtn) => {
@@ -1134,18 +1131,93 @@ async function main() {
       await flush();
       return captured.byClass["cw-circle"].attributes["aria-label"];
     };
-    check("name: the round button takes the translated name of the fallback button",
+    check("name: the round button takes the aria-label of the fallback button",
       (await nameOfButton({ getAttribute: (k) => (k === "aria-label" ? "Cinatra KI-Assistent" : null) })) === "Cinatra KI-Assistent");
-    check("name: without the fallback button the name is \"Cinatra AI Assistant\"",
+    check("name: without the fallback button the aria-label is \"Cinatra AI Assistant\"",
       (await nameOfButton(null)) === "Cinatra AI Assistant");
+  }
+
+  // -------------------------------------------------------------------------
+  // A GROUND AND THE SIGN ON IT. The theme of this check has a hover pair of its own: a
+  // dark ground with a white ink in light, a light ground with a black ink in dark. It
+  // comes from an older instance (the eleven required colours only) and from one that also
+  // sends the header hover. The check reads the rules of both style sheets, resolves var()
+  // and color-mix() of greys itself, and compares the colours. Nothing is drawn.
+  // -------------------------------------------------------------------------
+  {
+    const captured = newCaptured();
+    const env = makeEnv(() => Promise.resolve({ ok: true, status: 200 }), undefined, captured);
+    vm.runInNewContext(WIDGET_SRC, env.sandbox, { filename: "cinatra-widget.js" });
+    await flush();
+    const split = (css) => ("\n" + css).split("@media (prefers-color-scheme: dark)");
+    const [chrome, chromeDark] = split(String(env.rootEl.shadowRoot.children[0].textContent));
+    const [fallback, fallbackDark] = split(FALLBACK_CSS);
+    const declared = (css, selector, prop) => {
+      const at = css.search(new RegExp("\\n\\s*" + selector.replace(/[.#]/g, "\\$&") + " \\{"));
+      const body = at < 0 ? "" : css.slice(css.indexOf("{", at) + 1, css.indexOf("}", at));
+      return (body.split(";").map((d) => d.trim()).find((d) => d.startsWith(prop + ": ")) || "").slice(prop.length + 2);
+    };
+    // The luminance of a colour, or null for a var() without a value and without a fallback.
+    const luminance = (value, props) => {
+      if (value[0] === "#") {
+        const [r, g, b] = [1, 3, 5].map((i) => parseInt(value.slice(i, i + 2), 16) / 255)
+          .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      }
+      const args = [""];
+      let depth = 0;
+      for (const c of value.slice(value.indexOf("(") + 1, -1)) {
+        depth += c === "(" ? 1 : c === ")" ? -1 : 0;
+        if (c === "," && depth === 0) args.push(""); else args[args.length - 1] += c;
+      }
+      const [first, ...rest] = args.map((a) => a.trim());
+      if (value.startsWith("var(")) {
+        const own = first in props ? luminance(props[first], props) : null;
+        return own !== null || rest.length === 0 ? own : luminance(rest.join(", "), props);
+      }
+      const share = parseFloat(rest[1].match(/ (\d+)%$/)[1]) / 100; // color-mix(in oklch, a, b N%)
+      return ((1 - share) * Math.cbrt(luminance(rest[0], props)) + share * Math.cbrt(luminance(rest[1].replace(/ \d+%$/, ""), props))) ** 3;
+    };
+    const LIGHT = { surface: "#ffffff", foreground: "#0a0a0a", header: "#f5f5f5", "muted-foreground": "#737373", hover: "#1f3a5f", "hover-foreground": "#ffffff", frame: "#ffffff", logo: "#0a0a0a" };
+    const DARK = { surface: "#171717", foreground: "#fafafa", header: "#262626", "muted-foreground": "#a1a1a1", hover: "#c9d8e6", "hover-foreground": "#0a0a0a", frame: "#0a0a0a", logo: "#fafafa" };
+    const PAIRS = [
+      [".cw-circle", ".cw-circle"], [".cw-circle:hover", ".cw-circle:hover"], [".cw-panel", ".cw-panel"],
+      [".cw-panel-header", ".cw-header-left"], [".cw-panel-header", ".cw-wordmark"], [".cw-panel-header", ".cw-close"],
+      [".cw-close:hover", ".cw-close:hover"], ["#cw-fallback-btn", "#cw-fallback-btn"], ["#cw-fallback-btn:hover", "#cw-fallback-btn:hover"],
+      ["#cw-fallback-error", "#cw-fallback-error"], ["#cw-fallback-error", "#cw-fallback-error .cw-fe-icon"],
+    ];
+    const misses = [];
+    for (const [instance, more, moreDark] of [["older", {}, {}], ["current", { "hover-header": "#e7e7e7" }, { "hover-header": "#2f2f2f" }]]) {
+      const printed = {};
+      for (const [role, hex] of Object.entries({ ...LIGHT, ...more })) printed["--cinatra-widget-" + role] = hex;
+      for (const [role, hex] of Object.entries({ ...DARK, ...moreDark })) printed["--cinatra-widget-dark-" + role] = hex;
+      const darkProps = { ...printed };
+      for (const [, name, value] of chromeDark.matchAll(/(--cinatra-widget-[a-z-]+): ([^;]+);/g)) darkProps[name] = value;
+      for (const mode of ["light", "dark"]) {
+        for (const [groundOf, signOf] of PAIRS) {
+          const read = (selector, prop) => {
+            const [light, dark] = selector[0] === "#" ? [fallback, fallbackDark] : [chrome, ""];
+            return (mode === "dark" && declared(dark, selector, prop)) || declared(light, selector, prop) ||
+              read(selector.replace(":hover", ""), prop);
+          };
+          const [a, b] = [read(groundOf, "background-color"), read(signOf, "color")]
+            .map((value) => luminance(value, mode === "dark" ? darkProps : printed));
+          const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+          if (!(ratio >= 3)) misses.push(`${signOf} ${ratio.toFixed(2)}:1, ${instance} instance, ${mode}`);
+        }
+      }
+    }
+    check("theme: with a hover pair of its own, the listed signs have 3:1 or more on their grounds (calculated, at rest and on hover, light and dark)" +
+      (misses.length ? ` (${misses.join("; ")})` : ""), misses.length === 0);
   }
 
   // -------------------------------------------------------------------------
   // THE SIZE AND THE PLACE ON THE SCREEN. The stubs have no layout. This model reads
   // the rule of the panel from the style sheet of the script, puts the inline values
-  // of the script on top, and gives the box that a browser draws. `view` holds the
+  // of the script on top, and calculates a box. The names below (grow, size, screen, drag)
+  // speak of this model and of simulated events, not of a browser. `view` holds the
   // window of `position: fixed` (width, height), the units vw and vh, and `seen`: the
-  // visual viewport, the part of the page that the person sees.
+  // visual viewport.
   // -------------------------------------------------------------------------
   async function openStage(view) {
     const captured = newCaptured();
@@ -1243,11 +1315,11 @@ async function main() {
     const stage = await openStage({ width: 1280, height: 800, vw: 1280, vh: 800 });
     await stage.connect(onPort);
     await stage.reportHeight(500);
-    check(`grow: a content height of 500 gives a panel of 555px (${onPort ? "port" : "window"})`, stage.cwWidget.style.height === "555px");
+    check(`grow: a reported height of 500 sets a panel height of 555px (${onPort ? "port" : "window"})`, stage.cwWidget.style.height === "555px");
     await stage.reportHeight(100);
     const floor = stage.cwWidget.style.height;
     await stage.reportHeight(5000);
-    check(`grow: the panel is never lower than 460px and never higher than the window less 48px (${onPort ? "port" : "window"})`,
+    check(`grow: a reported height of 100 sets 460px, one of 5000 sets the window less 48px (${onPort ? "port" : "window"})`,
       floor === "460px" && stage.cwWidget.style.height === "752px");
   }
 
@@ -1260,50 +1332,50 @@ async function main() {
     const before = stage.size();
     stage.setView({ height: 700, vh: 700 }, "resize");
     const capped = stage.size();
-    check("size: a window of 500 by 700px draws the panel 452 by 652px", before === "452 by 852" && capped === "452 by 652");
+    check("size: in a window of 500 by 700px the box is 452 by 652px", before === "452 by 852" && capped === "452 by 652");
     stage.dragCorner(100, 100);
-    check("size: a drag of 100px to the inside makes the panel 100px narrower and 100px lower", stage.size() === "352 by 552");
+    check("size: there a drag of 100px to the inside makes the box 100px narrower and 100px lower", stage.size() === "352 by 552");
     stage.dragCorner(-500, -500);
     const largest = stage.size();
     stage.dragCorner(60, 60);
-    check("size: after a drag past both limits the next drag starts from the limits", largest === "452 by 652" && stage.size() === "392 by 592");
+    check("size: there, after a drag past both limits, the next drag starts from the limits", largest === "452 by 652" && stage.size() === "392 by 592");
   }
 
-  // The part of the page that the person sees.
+  // The visual viewport.
   {
     const stage = await openStage({ width: 1440, height: 900, vw: 1440, vh: 900 });
     const opened = stage.size();
     await stage.connect(false);
     await stage.reportHeight(5000);
-    check("screen: on a desktop the panel opens at 580 by 460px, grows to 852px and stands where the style sheet puts it",
+    check("screen: in a window of 1440 by 900px the box opens at 580 by 460px, grows to 852px and has no inline place",
       opened === "580 by 460" && stage.size() === "580 by 852" && stage.onScreen() && !stage.cwWidget.style.right && !stage.cwWidget.style.bottom);
   }
   {
     const stage = await openStage({ width: 360, height: 740, vw: 360, vh: 740 });
     const opened = stage.box();
-    check("screen: on a phone the panel opens at 312 by 460px", stage.size() === "312 by 460" && stage.onScreen());
+    check("screen: in a window of 360 by 740px the box opens at 312 by 460px", stage.size() === "312 by 460" && stage.onScreen());
     stage.setView({ seen: { width: 360, height: 440 } }, "resize");
-    check("screen: above the on-screen keyboard the panel is 312 by 392px and whole", stage.size() === "312 by 392" && stage.onScreen());
+    check("screen: with a visual viewport of 360 by 440px (a keyboard of 300px) the box is 312 by 392px and inside it", stage.size() === "312 by 392" && stage.onScreen());
     stage.setView({ seen: { width: 360, height: 440, offsetTop: 180 } }, "scroll");
-    check("screen: the panel follows the part that shows when the phone moves the page above the keyboard", stage.size() === "312 by 392" && stage.onScreen());
+    check("screen: the box follows that visual viewport when it moves by 180px", stage.size() === "312 by 392" && stage.onScreen());
     stage.setView({ seen: null }, "resize");
-    check("screen: without the keyboard the panel is back at its size and its place", JSON.stringify(stage.box()) === JSON.stringify(opened));
+    check("screen: with the full visual viewport the box is back at its size and its place", JSON.stringify(stage.box()) === JSON.stringify(opened));
   }
   {
     // A page 500px wide on a phone of 360 by 740px, whose address bar takes 56px.
     const stage = await openStage({ width: 500, height: 1028, vw: 360, vh: 740, seen: { width: 360, height: 684 } });
     await stage.connect(false);
     await stage.reportHeight(5000);
-    check("screen: on a page wider than the phone, with the address bar, the panel is 312 by 636px and whole", stage.size() === "312 by 636" && stage.onScreen());
+    check("screen: on a page 500px wide with a visual viewport of 360 by 684px the box is 312 by 636px and inside it", stage.size() === "312 by 636" && stage.onScreen());
     stage.setView({ seen: { width: 360, height: 684, offsetLeft: 140, offsetTop: 344 } }, "scroll");
-    check("screen: the panel follows the part that shows when the person moves over the wide page", stage.size() === "312 by 636" && stage.onScreen());
+    check("screen: the box follows that visual viewport when it moves by 140px and 344px", stage.size() === "312 by 636" && stage.onScreen());
     const still = JSON.stringify(stage.box());
     stage.setView({ seen: { width: 180, height: 342, offsetLeft: 200, offsetTop: 400, scale: 2 } }, "resize");
     stage.setView({ seen: { width: 180, height: 342, offsetLeft: 160, offsetTop: 350, scale: 2 } }, "scroll");
-    check("screen: the panel stands still when the person zooms in", JSON.stringify(stage.box()) === still);
+    check("screen: the box does not change on a resize and a scroll of the visual viewport at scale 2", JSON.stringify(stage.box()) === still);
     stage.use(stage.closeBtn);
     stage.use(stage.circle);
-    check("screen: a panel that opens while the person zooms in stands where the style sheet puts it",
+    check("screen: a panel that opens at scale 2 has no inline place and no inline limit",
       ["right", "bottom", "maxWidth", "maxHeight"].every((name) => !stage.cwWidget.style[name]));
   }
 
@@ -1325,18 +1397,18 @@ async function main() {
     dragCircle(1279, 799);
     stage.clickOn(page);
     stage.use(circle, 0);
-    check("drag: after a drag of the round button into a corner, the first Enter opens the panel", stage.isOpen());
+    check("drag: after a drag of the round button that ends beside it, the first click of a key opens the panel", stage.isOpen());
 
     stage.dragCorner(-200, -900, page);
-    check("drag: a resize drag past the height limit does not close the panel", stage.isOpen() && stage.box().height === 752);
+    check("drag: a resize drag past the height limit, released on the page, does not close the panel", stage.isOpen() && stage.box().height === 752);
     stage.pressOn(page);
     stage.clickOn(page);
     check("drag: the next click on the page closes the panel", !stage.isOpen());
     stage.use(circle);
     stage.dragCorner(-10, -10); // released outside the browser: no click at all
     stage.clickOn(page, 0);
-    check("drag: a key that clicks on the page closes the panel, also after a drag", !stage.isOpen());
-    check("drag: the script sees each press before the page can stop it", stage.captured.documentCaptures.pointerdown === true);
+    check("drag: after a drag without a click, a click of a key on the page closes the panel", !stage.isOpen());
+    check("drag: the script listens for pointerdown in the capture phase", stage.captured.documentCaptures.pointerdown === true);
   }
 
   console.log(failures === 0 ? "\nALL PASS" : `\n${failures} FAILURE(S)`);

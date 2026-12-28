@@ -86,6 +86,7 @@
 
 #cw-fallback-btn:hover {
 	background-color: var(--cinatra-widget-hover, ButtonFace);
+	color: var(--cinatra-widget-hover-foreground, ButtonText);
 }
 
 #cw-fallback-btn:focus-visible {
@@ -175,6 +176,7 @@
 
 	#cw-fallback-btn:hover {
 		background-color: var(--cinatra-widget-dark-hover, #262626);
+		color: var(--cinatra-widget-dark-hover-foreground, #fafafa);
 	}
 
 	#cw-fallback-btn:focus-visible {

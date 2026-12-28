@@ -2,8 +2,7 @@
  * A host theme with element rules that reach the fallback chrome of the
  * widget: the notice and the fallback button are in the document of the host
  * page, not in the shadow root of the widget. The test of the fallback sheet
- * checks that the own rule of each part sets every property named here, so a
- * rule of the host cannot change the text or the size of the chrome.
+ * checks that the own rule of each part names every property named here.
  */
 p {
 	font-family: Georgia, serif;
