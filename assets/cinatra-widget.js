@@ -749,6 +749,11 @@
   var circle = document.createElement('button');
   circle.className = 'cw-circle';
   circle.type = 'button';
+  // The name for a screen reader: the name of the fallback button, which the CMS
+  // prints on the same page in the language of the site.
+  var fallbackBtn = document.getElementById('cw-fallback-btn');
+  circle.setAttribute('aria-label',
+    (fallbackBtn && fallbackBtn.getAttribute('aria-label')) || 'Cinatra AI Assistant');
   circle.appendChild(makeLogoSvg());
   shadow.appendChild(circle);
 
@@ -782,6 +787,13 @@
     circleDragStartTop = rect.top;
     circleDragging = true;
     circleDragMoved = false;
+  });
+
+  // A dragged button stays on the screen when the browser window becomes smaller.
+  window.addEventListener('resize', function() {
+    if (!circle.style.left) return; // not dragged: the style sheet holds its place
+    var pos = clampCirclePos(parseFloat(circle.style.left), parseFloat(circle.style.top));
+    applyCirclePos(pos.left, pos.top);
   });
 
   // ---------------------------------------------------------------------------

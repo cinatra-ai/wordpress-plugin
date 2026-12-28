@@ -184,7 +184,10 @@ function makeEnv(fetchImpl, sharedRoot, captured, configOverrides, windowOverrid
       localStorage: makeStorageStub(),
       location: { href: "https://site.example/wp-admin/", reload() {} },
       typenow: "post",
-      addEventListener(type, handler) { if (type === "message") { messageListeners.push(handler); } },
+      addEventListener(type, handler) {
+        if (type === "message") { messageListeners.push(handler); }
+        if (type === "resize" && captured) { captured.resizeHandlers.push(handler); }
+      },
       removeEventListener(type, handler) {
         if (type === "message") {
           const i = messageListeners.indexOf(handler);
@@ -236,7 +239,7 @@ function makeEnv(fetchImpl, sharedRoot, captured, configOverrides, windowOverrid
 async function flush(n) { for (let i = 0; i < (n || 20); i++) { await Promise.resolve(); } }
 
 function newCaptured() {
-  return { focused: [], documentHandlers: {}, clickHandlers: [], byClass: {}, iframeEl: null, iframeSrc: null, windowPosts: [], invalidations: [] };
+  return { focused: [], documentHandlers: {}, resizeHandlers: [], clickHandlers: [], byClass: {}, iframeEl: null, iframeSrc: null, windowPosts: [], invalidations: [] };
 }
 
 // Boot the IIFE and settle the microtask queue. The shell mounts synchronously;
@@ -1046,6 +1049,12 @@ async function main() {
     check("swap: a click on the page closes the panel, shows the round button and does not take the focus",
       shown(circle) && !shown(cwWidget) && captured.focused.length === focusedBefore);
 
+    // The style sheet holds the place of a button that nobody dragged.
+    const onResize = () => { for (const h of captured.resizeHandlers) h({}); };
+    onResize();
+    check("swap: a resize of the browser window does not move a button that nobody dragged",
+      captured.resizeHandlers.length === 1 && circle.style.left === undefined && circle.style.top === undefined);
+
     // A dragged button: the panel opens at its own place all the same, and the
     // button comes back to where the person put it.
     for (const h of circle._mousedownHandlers) h({ clientX: 10, clientY: 10, preventDefault() {} });
@@ -1061,6 +1070,13 @@ async function main() {
       closedAfterDrag && hiddenAfterDrag && !panelMoved && shown(circle) &&
         circle.style.left === "200px" && circle.style.top === "100px");
 
+    // The browser window becomes smaller than the place of the dragged button.
+    env.sandbox.window.innerWidth = 150;
+    env.sandbox.window.innerHeight = 120;
+    onResize();
+    check("swap: a dragged button stays inside a browser window that becomes smaller",
+      circle.style.left === "90px" && circle.style.top === "60px");
+
     // The place and the limits. The width limit is what a phone 360px wide gets:
     // 360 - 48 = 312px, 24px on the left and on the right.
     const css = String(env.rootEl.shadowRoot.children[0].textContent);
@@ -1069,6 +1085,27 @@ async function main() {
       /position: fixed; bottom: 24px; right: 24px;/.test(panelRule));
     check("swap: the panel keeps 24px on each side of a narrow or low screen",
       /max-width: calc\(100vw - 48px\);/.test(panelRule) && /max-height: calc\(100% - 48px\);/.test(panelRule));
+  }
+
+  // -------------------------------------------------------------------------
+  // THE NAME OF THE ROUND BUTTON for a screen reader is the name of the fallback
+  // button, which the CMS prints on the same page in the language of the site.
+  // -------------------------------------------------------------------------
+  {
+    const nameOfButton = async (fallbackBtn) => {
+      const captured = newCaptured();
+      const env = makeEnv(() => Promise.resolve({ ok: true, status: 200 }), undefined, captured);
+      const doc = env.sandbox.document;
+      const byId = doc.getElementById;
+      doc.getElementById = (id) => (id === "cw-fallback-btn" ? fallbackBtn : byId(id));
+      vm.runInNewContext(WIDGET_SRC, env.sandbox, { filename: "cinatra-widget.js" });
+      await flush();
+      return captured.byClass["cw-circle"].attributes["aria-label"];
+    };
+    check("name: the round button takes the translated name of the fallback button",
+      (await nameOfButton({ getAttribute: (k) => (k === "aria-label" ? "Cinatra KI-Assistent" : null) })) === "Cinatra KI-Assistent");
+    check("name: without the fallback button the name is \"Cinatra AI Assistant\"",
+      (await nameOfButton(null)) === "Cinatra AI Assistant");
   }
 
   console.log(failures === 0 ? "\nALL PASS" : `\n${failures} FAILURE(S)`);
