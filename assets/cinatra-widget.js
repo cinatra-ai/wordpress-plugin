@@ -123,10 +123,6 @@
 //     out-of-bounds OPTIONAL selector is OMITTED (never truncated — a truncated id
 //     is a different id); an out-of-bounds REQUIRED instance id means no frame at
 //     all rather than a frame that would reject its own context.
-//   * apply_intent carries an UNTRUSTED SELECTOR only: the parent re-checks the
-//     current user may edit, uses its OWN canonical resource, dedups against a
-//     bounded LRU, and does an in-place draft refresh — NO direct content-API
-//     egress (#1214: field-apply happens server-side via the CMS MCP integration).
 //   * resize height is CLAMPED to the panel cap (clamp, never trust the value).
 //
 // Security-critical invariants (no apiKey and no bearer of any shape in the
@@ -163,7 +159,7 @@
 // ---------------------------------------------------------------------------
 (function () {
   // ---------------------------------------------------------------------------
-  // CMS SEAM 1 of 4 — THE CONFIG BROKER, and the only CMS detection in the file.
+  // CMS SEAM 1 of 3 — THE CONFIG BROKER, and the only CMS detection in the file.
   //
   // The browser holds NO credential of any kind — no long-lived key, no broker
   // endpoint, no bearer. All it needs is the instance URL to frame, plus the
@@ -247,7 +243,7 @@
   // visible (the marker that hides it is set LAST).
 
   // ---------------------------------------------------------------------------
-  // CMS SEAM 2 of 4 — the `?assistant` value, which is exactly the CMS name.
+  // CMS SEAM 2 of 3 — the `?assistant` value, which is exactly the CMS name.
   //
   // §4: the agent identifier this parent may name. It is a SELECTOR, never an
   // assertion: the instance re-derives the authoritative agent from its own closed
@@ -276,14 +272,11 @@
     resize: 'cinatra.embed.resize',     // iframe -> parent
     focus: 'cinatra.embed.focus',       // iframe -> parent
     a11y: 'cinatra.embed.a11y',         // iframe -> parent
-    applyIntent: 'cinatra.embed.apply_intent', // iframe -> parent
   };
   // A CSPRNG base64url id carrying >=128 bits of entropy is >=22 chars; charset +
   // length are enforced so a merely-short/low-entropy id is rejected (§6b).
   var ID_PATTERN = /^[A-Za-z0-9_-]{22,128}$/;
   var RESIZE_MAX_HEIGHT = 20000;                 // §5/§B9 schema upper bound
-  var APPLY_INTENT_VIEW_TYPES = ['content_change_proposal'];
-  var APPLY_LRU_MAX = 64;                         // §6f bounded seen-id LRU
 
   // ---------------------------------------------------------------------------
   // SELECTOR NORMALIZATION, then the protocol-2 SELECTOR BOUNDS. Both halves are
@@ -778,11 +771,10 @@
   var isOpen = false;
 
   // ---------------------------------------------------------------------------
-  // CMS SEAM 3 of 4 — the CANONICAL RESOURCE ACCESSOR.
+  // CMS SEAM 3 of 3 — the CANONICAL RESOURCE ACCESSOR.
   //
-  // These are the PUBLIC selectors for the `cms` block of the CONTEXT message,
-  // and the parent's OWN canonical resource for apply_intent. Nothing here is
-  // authority and nothing here is secret: the instance re-derives the
+  // These are the PUBLIC selectors for the `cms` block of the CONTEXT message.
+  // Nothing here is authority and nothing here is secret: the instance re-derives the
   // authoritative site, org, origin, agent and canonical instance from its own
   // rows and denies on any mismatch.
   //
@@ -858,8 +850,7 @@
   // binding, schema/protocolVersion/nonce agreement, dual monotonic seq behind a
   // closed type set, one context per document with an epoch reset on replacement,
   // the credential-shaped value refusal on every send and both inbound transports,
-  // apply_intent untrusted-selector permission checks + bounded LRU dedup, and the
-  // resize clamp.
+  // and the resize clamp.
   //
   // TRANSPORT (§12b): the iframe transfers one MessageChannel endpoint in READY;
   // the parent RETAINS it and sends the CONTEXT message over that port. Steady-
@@ -876,7 +867,6 @@
   var contextSent = false;      // one CONTEXT per frame DOCUMENT (a reload starts an epoch)
   var inboundSeqLast = null;    // iframe->parent monotonic gate (READY seeds it)
   var outboundSeqLast = null;   // parent->iframe monotonic counter (context = 0)
-  var appliedLru = [];          // §6f bounded seen apply-id LRU for this correlationId
   var activePort = null;        // §12b the MessagePort the iframe transferred in READY (null in window mode)
   var activeTransport = null;   // 'port' | 'window' — chosen at READY
   var frameRefused = false;     // one-shot: the frame cannot be framed (see mountBridgeIframe)
@@ -1120,8 +1110,7 @@
   // is a scarce, one-way resource: nothing that is not going to be dispatched may
   // spend from it.
   function isKnownUplinkType(type) {
-    return type === MSG.resize || type === MSG.focus ||
-      type === MSG.a11y || type === MSG.applyIntent;
+    return type === MSG.resize || type === MSG.focus || type === MSG.a11y;
   }
 
   // §5 uplink common envelope validator (post-context): the closed type set,
@@ -1244,123 +1233,6 @@
     a11yLive.textContent = liveRegion;
   }
 
-  // ---------------------------------------------------------------------------
-  // CMS SEAM 4 of 4 — the EDIT-PERMISSION ORACLE and the IN-PLACE REFRESH SINK.
-  //
-  // Best-effort re-check that the current user may edit the canonical resource
-  // (§6f step 1), then a refresh of the CMS's OWN view of it. The RULE is shared
-  // and CMS-independent: deny ONLY on an explicit `false`, and defer to the
-  // SERVER-side authorization on anything unresolved — the field WRITE was already
-  // performed AND permission-checked server-side by the CMS MCP integration
-  // (#1214), and this client gate only guards a refresh of the person's OWN
-  // already-open resource. Treating "unknown" as a deny would make the
-  // (non-mutating) refresh never fire on first use.
-  //
-  // Only the ORACLE differs. WordPress has a synchronous-ish client capability
-  // oracle in core-data `canUser`; Drupal exposes no equivalent, so an explicit
-  // per-node deny may be advertised through the settings broker instead.
-  // ---------------------------------------------------------------------------
-  function currentUserMayEdit(ctx) {
-    try {
-      if (CMS === 'wordpress') {
-        if (window.wp && window.wp.data && window.wp.data.select && ctx.resourceType && ctx.resourceId) {
-          var coreSel = window.wp.data.select('core');
-          if (coreSel && typeof coreSel.canUser === 'function') {
-            // WordPress core-data `canUser` object-entity form (kind/name/id) — the
-            // 4-positional `('update','postType',type,id)` form is NOT a valid
-            // signature (it would silently return undefined, making the deny branch
-            // dead). `canUser` is a TRI-STATE that resolves ASYNCHRONOUSLY: the
-            // first synchronous read is `undefined` while it resolves. So deny ONLY
-            // on an explicit `false`; on `true` OR still-resolving `undefined`,
-            // defer to the SERVER-side write authorization.
-            var can = coreSel.canUser('update', {
-              kind: 'postType',
-              name: ctx.resourceType,
-              id: ctx.resourceId,
-            });
-            if (can === false) return false;
-          }
-        }
-        return true;
-      }
-      if (config.currentUserMayEditNode === false) { return false; }
-    } catch (_) {}
-    return true;
-  }
-
-  // In-place draft refresh — NO widget-constructed content-API egress and NO page
-  // reload (#1214: the field-apply already happened server-side through the CMS
-  // MCP integration; this only refreshes the editor's view of the canonical
-  // resource so the applied draft shows).
-  //
-  // WordPress has a client entity store, so the refresh is an invalidation in the
-  // CMS's OWN data layer. Drupal node edit forms are server-rendered and have no
-  // such store, so the refresh is a same-document CustomEvent the module's
-  // (optional) edit-form integration listens for; if nothing is listening it is a
-  // harmless no-op. The event carries ONLY the non-secret resource disambiguators
-  // — never a token, never content — and never triggers a reload or a request.
-  function refreshCurrentDraft(ctx) {
-    try {
-      if (CMS === 'wordpress') {
-        if (window.wp && window.wp.data && window.wp.data.dispatch && ctx.resourceType && ctx.resourceId) {
-          var coreDispatch = window.wp.data.dispatch('core');
-          if (coreDispatch && typeof coreDispatch.invalidateResolution === 'function') {
-            coreDispatch.invalidateResolution('getEntityRecord', ['postType', ctx.resourceType, ctx.resourceId]);
-            return true;
-          }
-        }
-        return false;
-      }
-      if (typeof CustomEvent === 'function' &&
-          document && typeof document.dispatchEvent === 'function') {
-        document.dispatchEvent(new CustomEvent('cinatra:content-applied', {
-          detail: {
-            instanceId:   ctx.instanceId || '',
-            resourceId:   ctx.resourceId || '',
-            resourceType: ctx.resourceType || '',
-          },
-        }));
-        return true;
-      }
-    } catch (_) {}
-    return false;
-  }
-
-  // §5/§6e/§6f apply_intent: the payload carries an UNTRUSTED SELECTOR only (one of
-  // proposalId/changeSetId) + a fixed viewType. NO content, NO tool call. The
-  // parent (1) re-checks edit permission, (2) uses its OWN canonical resource,
-  // (3) the correlationId binding already proves the signal belongs to this
-  // established thread/instance, (4) dedups against a bounded LRU, THEN does the
-  // in-place draft refresh. The selector id is used ONLY as the LRU key — never as
-  // a fetch selector, never egressed (#1214).
-  function handleApplyIntent(d) {
-    if (APPLY_INTENT_VIEW_TYPES.indexOf(d.viewType) === -1) return;
-    // Exactly one selector must be PRESENT — matching the core presence-XOR schema
-    // (`(proposalId != null) !== (changeSetId != null)`). A message carrying BOTH
-    // keys (even if one is an empty string) or NEITHER is rejected; presence, not
-    // value validity, decides the XOR so an empty-but-present field can't slip a
-    // both-present message through.
-    var proposalPresent = d.proposalId !== undefined && d.proposalId !== null;
-    var changeSetPresent = d.changeSetId !== undefined && d.changeSetId !== null;
-    if (proposalPresent === changeSetPresent) return;
-    var selectorId = proposalPresent ? d.proposalId : d.changeSetId;
-    // The present selector must still be a sane bounded non-empty string.
-    if (typeof selectorId !== 'string' || selectorId.length === 0 || selectorId.length > 200) return;
-
-    var ctx = buildContentContext();               // the parent's OWN canonical resource
-    if (!currentUserMayEdit(ctx)) return;          // fail closed on explicit deny
-
-    // Bounded LRU dedup per correlationId (a re-emitted apply must be idempotent).
-    var lruKey = (proposalPresent ? 'p:' : 'c:') + selectorId;
-    if (appliedLru.indexOf(lruKey) !== -1) return;
-    appliedLru.push(lruKey);
-    if (appliedLru.length > APPLY_LRU_MAX) { appliedLru.shift(); }
-
-    refreshCurrentDraft(ctx);
-    a11yLive.setAttribute('aria-live', 'polite');
-    a11yLive.textContent = 'The assistant applied changes to this content.';
-  }
-
   // Post-context uplink dispatch (§5): require an established correlationId + a
   // monotonic seq for the iframe->parent direction, then route the closed set.
   // Shared by BOTH transports so a port-delivered and a window-delivered uplink
@@ -1371,7 +1243,6 @@
     if (d.type === MSG.resize) { handleResize(d.height); return; }
     if (d.type === MSG.focus) { handleFocus(d.focus); return; }
     if (d.type === MSG.a11y) { handleA11y(d.liveRegion, d.politeness); return; }
-    if (d.type === MSG.applyIntent) { handleApplyIntent(d); return; }
     // Unknown type: dropped (the set is closed).
   }
 
@@ -1700,7 +1571,6 @@
     contextSent = false;
     inboundSeqLast = null;
     outboundSeqLast = null;
-    appliedLru = [];
   }
 
   // ---------------------------------------------------------------------------
