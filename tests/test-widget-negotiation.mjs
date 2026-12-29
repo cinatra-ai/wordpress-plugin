@@ -39,6 +39,7 @@ const WIDGET_SRC = fs.readFileSync(
   path.join(__dirname, "..", "assets", "cinatra-widget.js"),
   "utf8",
 );
+const FALLBACK_CSS = fs.readFileSync(path.join(__dirname, "..", "assets", "cinatra-fallback.css"), "utf8");
 
 const INSTANCE_ORIGIN = "https://instance.example";
 const ID_PATTERN = /^[A-Za-z0-9_-]{22,128}$/;
@@ -490,19 +491,19 @@ async function main() {
 
     // (7) resize: an in-range height ABOVE the panel cap is CLAMPED (not trusted);
     //     a height OVER the schema max is REJECTED. maxPanelHeight() ==
-    //     innerHeight(800) - 120 == 680; RESIZE_MAX_HEIGHT == 20000.
+    //     innerHeight(800) - 48 == 752; RESIZE_MAX_HEIGHT == 20000.
     const cwWidget = captured.byClass["cw-widget"];
     deliverToWindow({ origin: INSTANCE_ORIGIN, source: frameWin, data: { type: "cinatra.embed.resize", protocolVersion: 2, correlationId, seq: 1, height: 5000 } });
     await flush();
     const clampedH = cwWidget && parseInt(String(cwWidget.style.height || "0"), 10);
-    check("bridge: in-range resize height above the cap is CLAMPED (<= 680px)", typeof clampedH === "number" && clampedH > 0 && clampedH <= 680);
+    check("bridge: in-range resize height above the cap is CLAMPED (752px)", clampedH === 752);
     deliverToWindow({ origin: INSTANCE_ORIGIN, source: frameWin, data: { type: "cinatra.embed.resize", protocolVersion: 2, correlationId, seq: 2, height: 999999 } });
     await flush();
     const afterOverMax = cwWidget && parseInt(String(cwWidget.style.height || "0"), 10);
     check("bridge: over-schema-max resize height (>20000) is REJECTED (height unchanged)", afterOverMax === clampedH);
     // The panel FLOOR: a reported height below it is RAISED to the floor, never
     //     honoured below it. MIN_PANEL_HEIGHT == 460, the height the panel opens
-    //     at; 100 + the 46px header is far below it.
+    //     at; 100 and the 55px around the frame are far below it.
     deliverToWindow({ origin: INSTANCE_ORIGIN, source: frameWin, data: { type: "cinatra.embed.resize", protocolVersion: 2, correlationId, seq: 3, height: 100 } });
     await flush();
     const flooredH = cwWidget && parseInt(String(cwWidget.style.height || "0"), 10);
@@ -520,8 +521,8 @@ async function main() {
     deliverToWindow({ origin: INSTANCE_ORIGIN, source: frameWin, data: { type: "cinatra.embed.resize", protocolVersion: 2, correlationId, seq: 4, height: 500 } });
     await flush();
     check(
-      "bridge: an unknown uplink with a high seq does NOT starve the gate (a later valid uplink still lands, 500 + 46px header)",
-      parseInt(String(cwWidget.style.height || "0"), 10) === 546,
+      "bridge: an unknown uplink with a high seq does NOT starve the gate (a later valid uplink still lands, 500 and the 55px around the frame)",
+      parseInt(String(cwWidget.style.height || "0"), 10) === 555,
     );
 
     // (9) The whole drive stayed offline and popup-free.
@@ -819,7 +820,7 @@ async function main() {
     await flush();
     const after = cwWidget && parseInt(String(cwWidget.style.height || "0"), 10);
     check("inbound: a PORT uplink carrying a bearer is DROPPED (the clean one before it still applied)",
-      clean === 680 && after === 680);
+      clean === 752 && after === 752);
   }
 
   // -------------------------------------------------------------------------
@@ -925,15 +926,15 @@ async function main() {
     port._fromIframe({ type: "cinatra.embed.resize", protocolVersion: 2, correlationId, seq: 1, height: 5000 });
     await flush();
     const clampedH = cwWidget && parseInt(String(cwWidget.style.height || "0"), 10);
-    check("§12b: a PORT-delivered uplink is handled (resize clamped to 680px)", clampedH === 680);
+    check("§12b: a PORT-delivered uplink is handled (resize clamped to 752px)", clampedH === 752);
 
     // (3) A WINDOW-delivered uplink in PORT mode is IGNORED (no transport split):
     //     height 100 would clamp to MIN_PANEL_HEIGHT (460) if wrongly processed;
-    //     it stays 680 because the window path is inert once a port is bound.
+    //     it stays 752 because the window path is inert once a port is bound.
     deliverToWindow({ origin: INSTANCE_ORIGIN, source: frameWin, data: { type: "cinatra.embed.resize", protocolVersion: 2, correlationId, seq: 2, height: 100 } });
     await flush();
     const afterWindowUplink = cwWidget && parseInt(String(cwWidget.style.height || "0"), 10);
-    check("§12b: a WINDOW-delivered uplink in PORT mode is IGNORED (height unchanged)", afterWindowUplink === 680);
+    check("§12b: a WINDOW-delivered uplink in PORT mode is IGNORED (height unchanged)", afterWindowUplink === 752);
 
     // (4) A REPLAYED READY (same nonce, even with a fresh port) is IGNORED on the
     //     port transport too: the replay can neither draw a second context nor
@@ -995,6 +996,168 @@ async function main() {
     check("instance id: 200 characters are sent", String(await sentWith(longest, longest)) === longest);
     check("instance id: one that is too long at the send is not sent", (await sentWith("i1", "i".repeat(201))).length === 0);
     check("instance id: a number is sent as text", (await sentWith(42, 42))[0] === "42");
+  }
+
+  // -------------------------------------------------------------------------
+  // THE WINDOW AND THE ROUND BUTTON. The real script runs on the stubs, a person clicks
+  // and drags, and each check reads what the script did to the elements. The stubs have no
+  // layout: `boxes` holds the box that an element reports when the script measures it.
+  // -------------------------------------------------------------------------
+  const startWindow = async (visualViewport) => {
+    const captured = newCaptured();
+    const env = makeEnv(() => Promise.resolve({ ok: true, status: 200 }), undefined, captured);
+    const { document: doc, window: win } = env.sandbox;
+    const listeners = [];
+    const listen = (target) => {
+      const add = target.addEventListener;
+      target.addEventListener = (type, handler, ...rest) => {
+        listeners.push({ target, type, handler });
+        if (add) add.call(target, type, handler, ...rest);
+      };
+    };
+    const send = (target, type, event) => {
+      let stopped = false;
+      const e = { preventDefault() {}, stopPropagation() { stopped = true; }, ...event };
+      for (const l of listeners) if (l.target === target && l.type === type) l.handler(e);
+      return !stopped;
+    };
+    const shown = (el) => !el || (el.style.display !== "none" && shown(el.parentNode));
+    const boxes = new Map();
+    const focused = [];
+    const create = doc.createElement;
+    doc.createElement = (tag) => {
+      const el = create(tag);
+      listen(el);
+      el.focus = (options) => { if (shown(el)) focused.push({ el, ring: options.focusVisible }); };
+      el.getBoundingClientRect = () => ({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0, ...boxes.get(el) });
+      return el;
+    };
+    [doc, win].forEach(listen);
+    if (visualViewport) { listen(visualViewport); win.visualViewport = visualViewport; }
+    vm.runInNewContext(WIDGET_SRC, env.sandbox, { filename: "cinatra-widget.js" });
+    await flush();
+    const page = doc.body;
+    // The way of an event: an element of the widget, then the document.
+    const at = (el, type, event) => {
+      const e = { ...event, composedPath: () => (el === page ? [page] : [el, env.rootEl, page]) };
+      if (type === "pointerdown" || send(el, type, e)) send(doc, type, e);
+    };
+    const click = (el, detail = 1) => {
+      if (detail) for (const type of ["pointerdown", "mousedown", "mouseup"]) at(el, type, { clientX: 0, clientY: 0 });
+      at(el, "click", { detail }); // `detail` is 0 for the click that a key makes
+    };
+    // Press on `el`, move by (dx, dy), release on `end`: the browser sends the click there.
+    const drag = (el, dx, dy, end) => {
+      at(el, "pointerdown", {});
+      at(el, "mousedown", { clientX: 0, clientY: 0 });
+      send(doc, "mousemove", { clientX: dx, clientY: dy });
+      send(doc, "mouseup", {});
+      at(end, "click", { detail: 1 });
+    };
+    const { "cw-circle": button, "cw-widget": panel, "cw-close": close, "cw-resize": corner } = captured.byClass;
+    const css = env.rootEl.shadowRoot.children[0].textContent;
+    return { win, send, shown, boxes, focused, page, click, drag, button, panel, close, corner, css };
+  };
+
+  {
+    const { shown, focused, page, click, button, panel, close } = await startWindow();
+    click(button);
+    const opened = shown(panel) && !shown(button);
+    click(close);
+    check("window: on opening the window shows and the round button does not, the close control turns this back",
+      opened && !shown(panel) && shown(button));
+    check("window: the focus goes to the close control on opening and to the round button on closing",
+      focused.length === 2 && focused[0].el === close && focused[1].el === button);
+    click(button, 0);
+    click(close, 0);
+    check("window: the script asks for the focus ring after a key and not after the mouse",
+      focused.map((f) => f.ring).join() === "false,false,true,true");
+    click(button);
+    click(page);
+    check("window: a click on the page closes it and leaves the focus where the person clicked",
+      !shown(panel) && shown(button) && focused.length === 5);
+  }
+
+  {
+    const { shown, boxes, page, click, drag, button, panel, corner } = await startWindow();
+    click(button);
+    boxes.set(panel, { left: 24, top: 24, right: 476, bottom: 676, width: 452, height: 652 });
+    drag(corner, 100, 100, page);
+    check("size: a drag of the corner starts from the drawn size (452 by 652px), not from the wanted one",
+      panel.style.width === "352px" && panel.style.height === "552px");
+    const open = shown(panel);
+    click(page);
+    check("size: a drag of the corner that ends on the page keeps the window open, the next click there closes it",
+      open && !shown(panel));
+  }
+
+  {
+    // A phone of 360 by 740px. Its keyboard takes the lower 300px, then the part that shows
+    // moves down the page by 100px. The box stands where the script puts its lower edge.
+    const seen = { width: 360, height: 740, offsetLeft: 0, offsetTop: 0, scale: 1 };
+    const { send, boxes, click, button, panel } = await startWindow(seen);
+    boxes.set(panel, { right: 336, get bottom() { return 740 - parseFloat(panel.style.bottom || "24"); } });
+    click(button);
+    const before = panel.style.bottom;
+    seen.height = 440;
+    send(seen, "resize");
+    check("size: when the keyboard of a phone opens, the window moves up by its height and is at most as high as the rest less 48px",
+      before === "" && panel.style.bottom === "324px" && panel.style.maxHeight === "min(100% - 48px, 100vh - 48px, 392px)");
+    seen.offsetTop = 100;
+    send(seen, "scroll");
+    check("size: when the part that shows moves down by 100px, the window follows it", panel.style.bottom === "224px");
+  }
+
+  {
+    const { win, send, shown, click, drag, button, panel, close } = await startWindow();
+    drag(button, 200, 100, button);
+    const still = !shown(panel);
+    click(button);
+    check("drag: the click that ends a drag of the round button does not open the window, the next click does",
+      still && shown(panel));
+    click(close);
+    const place = `${button.style.left} ${button.style.top}`;
+    Object.assign(win, { innerWidth: 150, innerHeight: 120 });
+    send(win, "resize");
+    check("drag: the round button keeps the place it was dragged to, and stays on the screen when the browser window gets smaller",
+      place === "200px 100px" && `${button.style.left} ${button.style.top}` === "90px 60px");
+  }
+
+  // -------------------------------------------------------------------------
+  // THE RULES OF A HOVER, with a theme in which each colour is different. For each control the
+  // check reads the ground and the ink from the rules with exactly its selector, in the style
+  // sheet that the running script makes and in the fallback style sheet, and puts in the values
+  // of the theme. Nothing is hovered or drawn: another rule for the same element is not seen.
+  // The dark rule of the script holds for the elements of the script only.
+  // -------------------------------------------------------------------------
+  {
+    const THEME = {
+      "hover": "#1f3a5f", "hover-foreground": "#ffffff", "hover-header": "#e7e7e7", "foreground": "#0a0a0a",
+      "dark-hover": "#c9d8e6", "dark-hover-foreground": "#0b0b0b", "dark-hover-header": "#2f2f2f", "dark-foreground": "#fafafa",
+    };
+    const rulesOf = (css) => Object.fromEntries([...css.matchAll(/([^{};]+)\{([^{}]*)\}/g)].map(([, selector, body]) =>
+      [selector.trim(), Object.fromEntries(body.split(";").map((d) => d.trim().split(": ")).filter((d) => d.length === 2))]));
+    const [script, fallback] = [(await startWindow()).css, FALLBACK_CSS].map((css) =>
+      css.replace(/\/\*[\s\S]*?\*\//g, "").split("@media (prefers-color-scheme: dark) {").map(rulesOf));
+    for (const mode of ["light", "dark"]) {
+      const hovered = ([light, dark], control, roles) => {
+        const own = [light, ...(mode === "dark" ? [dark] : [])]
+          .reduce((all, rules) => ({ ...all, ...rules[control], ...rules[control + ":hover"] }), {});
+        const value = (text) => {
+          const [, role, instead] = text.match(/^var\(--cinatra-widget-([a-z-]+)(?:, (.*))?\)$/);
+          const set = roles["--cinatra-widget-" + role];
+          return set ? value(set) : THEME[role] || instead;
+        };
+        return `${value(own["background-color"])} ${value(own.color)}`;
+      };
+      const inScript = mode === "dark" ? script[1][".cw-circle, .cw-widget"] : {};
+      const [ground, ink, header, text] = ["hover", "hover-foreground", "hover-header", "foreground"]
+        .map((role) => THEME[(mode === "dark" ? "dark-" : "") + role]);
+      check(`hover: the hover rules of the round button and the fallback button name the two hover colours of the theme (${mode})`,
+        hovered(script, ".cw-circle", inScript) === `${ground} ${ink}` && hovered(fallback, "#cw-fallback-btn", {}) === `${ground} ${ink}`);
+      check(`hover: the rules of the close control name the header hover and the text colour of the theme (${mode})`,
+        hovered(script, ".cw-close", inScript) === `${header} ${text}`);
+    }
   }
 
   console.log(failures === 0 ? "\nALL PASS" : `\n${failures} FAILURE(S)`);
