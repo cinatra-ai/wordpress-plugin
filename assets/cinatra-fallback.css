@@ -69,7 +69,7 @@
 	align-items: center;
 	justify-content: center;
 	z-index: 9999999;
-	transition: background .15s;
+	transition: none;
 	padding: 0;
 	margin: 0;
 	box-sizing: border-box;

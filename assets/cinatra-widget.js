@@ -582,7 +582,7 @@
     '  color: var(--cinatra-widget-logo, ButtonText);',
     '  border: 1px solid var(--cinatra-widget-launcher-border, ButtonBorder); cursor: pointer;',
     '  display: flex; align-items: center; justify-content: center;',
-    '  transition: background 0.15s; z-index: 10000000;',
+    '  z-index: 10000000;',
     '  touch-action: none;',
     '}',
     '.cw-circle svg { width: 28px; height: 28px; }',
@@ -1764,9 +1764,10 @@
   // click of a key (`detail` is 0 then). A click on the page
   // (below) also closes the panel; the focus then stays where the person clicked.
   // The click that ends a drag does not open the panel. A drag that ends beside the
-  // button sends no such click, so a key never counts as the end of a drag.
+  // button sends no such click, so the click of a key or of a script never counts as
+  // the end of a drag.
   circle.addEventListener('click', function(e) {
-    if (circleDragMoved && e.detail) { circleDragMoved = false; e.stopPropagation(); return; }
+    if (circleDragMoved && isPointerClick(e)) { circleDragMoved = false; e.stopPropagation(); return; }
     openWidget();
     closeBtn.focus({ focusVisible: !e.detail });
   });
@@ -1785,19 +1786,25 @@
 
   // A click on the page closes the panel. A press that starts on the panel and ends
   // on the page (a resize drag past the height limit) also sends a click to the page,
-  // but it is not a click on the page: the panel stays open. The capture phase sees
-  // each press and each click, also one that a control of the page stops.
+  // but it is not a click on the page: the panel stays open. The first click of the
+  // person after the press is the only one that can belong to it, so that click takes
+  // the mark back. The capture phase sees each press and each click, also one that a
+  // control of the page stops.
   function isOnWidget(e) {
     var path = e.composedPath ? e.composedPath() : [];
     for (var p = 0; p < path.length; p++) { if (path[p] === rootEl) return true; }
     return false;
   }
+  // The click of a mouse, a pen or a finger. For a key `detail` is 0, and a click that a
+  // script makes is not trusted.
+  function isPointerClick(e) { return e.isTrusted && e.detail > 0; }
   var pressedOnWidget = false;
   document.addEventListener('pointerdown', function(e) { pressedOnWidget = isOnWidget(e); }, true);
 
   document.addEventListener('click', function(e) {
-    if (!isOpen || isOnWidget(e)) return;
-    if (pressedOnWidget && e.detail) return; // `detail` is 0 when a key makes the click
+    var endsPress = pressedOnWidget && isPointerClick(e);
+    if (e.isTrusted) pressedOnWidget = false;
+    if (!isOpen || isOnWidget(e) || endsPress) return;
     collapseWidget();
   }, true);
 
