@@ -1309,19 +1309,23 @@ async function main() {
       ["the release above a frame", (w, frame) => w.release(frame), [0]],
       ["a cancelled pointer", (w) => w.cancel(), [0]],
       ["a release that no event tells", () => {}, [0, 1]],
+      ["a release while the right button stays down", () => {}, [2, 1]],
       ["pointerup alone", (w, frame, el) => w.send(el, "pointerup", w.mouse), [1]],
       ["pointercancel alone", (w, frame, el) => w.send(el, "pointercancel", w.mouse), [1]],
       ["lostpointercapture alone", (w, frame, el) => w.send(el, "lostpointercapture", w.mouse), [1]],
     ];
     for (const [name, key, frameKey, box, [dx, dy], read, result] of drags) {
-      for (const [endName, end, then] of ends) {
+      const pressed = async () => {
         const w = await startWindow();
         if (key === "corner") w.click(w.button);
         const el = w[key];
-        const frame = key === "corner" ? w[frameKey]() : w[frameKey];
         w.boxes.set(key === "corner" ? w.panel : el, box);
         w.press(el);
         w.move(dx / 2, dy / 2, w.page);
+        return { w, el, frame: key === "corner" ? w[frameKey]() : w[frameKey] };
+      };
+      for (const [endName, end, then] of ends) {
+        const { w, el, frame } = await pressed();
         w.move(dx, dy, frame);
         end(w, frame, el);
         const places = [];
@@ -1331,7 +1335,31 @@ async function main() {
         check(`drag: ${name} follows the mouse above a frame and stops with ${endName}; a later move of the mouse changes nothing`,
           places.every((p) => p === result) && w.shown(w.panel) === (key === "corner"));
       }
+      // A finger comes down on the same element, moves and goes up while the mouse drags.
+      const { w, el, frame } = await pressed();
+      const half = read(w);
+      w.swipe(el, -90, -90);
+      const kept = read(w) === half;
+      for (const type of ["pointercancel", "lostpointercapture"]) w.send(el, type, { pointerId: 2, pointerType: "touch", buttons: 0 });
+      w.move(dx, dy, frame);
+      w.release(frame);
+      check(`drag: a finger on ${name} during a drag with the mouse neither moves nor ends the drag`, kept && half !== result && read(w) === result);
     }
+  }
+
+  {
+    const w = await startWindow();
+    const heights = [];
+    const grow = (height) => { w.assistant("resize", { height }); heights.push(w.panel.style.height); };
+    w.click(w.button);
+    grow(500);
+    w.boxes.set(w.panel, { width: 580, height: 555 });
+    w.drag(w.corner, 0, 35, w.page);
+    heights.push(w.panel.style.height);
+    grow(600);
+    grow(100);
+    check("size: the window grows with the conversation until a drag of the corner; after it, the height stays",
+      heights.join() === "555px,520px,520px,520px");
   }
 
   {

@@ -456,57 +456,136 @@ check('no URL: no theme and no request',
 echo "Test: the plugin holds no colour literal for the chrome but the fallback values\n";
 $theme_css_file = (string) file_get_contents(__DIR__ . '/../assets/cinatra-fallback.css');
 $theme_css_code = preg_replace('#/\*.*?\*/#s', '', $theme_css_file);
-// What a colour declaration may hold, for each of the three places. A light colour is a role
-// with a system colour as its fallback. In a rule for the focus, the ring and its halo can
-// have a literal fallback. In the dark rule, each colour is a dark role with a literal fallback.
-$theme_css_refs = [
-    'light' => '/var\(--cinatra-widget-(?!dark-)[a-z-]+, (?:Canvas|CanvasText|ButtonFace|ButtonText|ButtonBorder)\)/',
-    'focus' => '/var\(--cinatra-widget-ring(?:-halo)?, #[0-9a-f]{6}\)/',
-    'dark'  => '/var\(--cinatra-widget-dark-[a-z-]+, #[0-9a-f]{6}\)/',
+// Each declaration that can hold a colour, written here: a light colour is a role with a system
+// colour as its fallback, the ring and its halo have a literal fallback in a focus rule, and a
+// dark colour is a dark role with a literal fallback. The black of the two shadows is no role.
+$theme_css_colours = [
+    'light' => [
+        '#cw-fallback-btn' => [
+            'background-color: var(--cinatra-widget-frame, ButtonFace)',
+            'color: var(--cinatra-widget-logo, ButtonText)',
+            'border: 1px solid var(--cinatra-widget-launcher-border, ButtonBorder)',
+            'box-shadow: 0 4px 16px rgba(0, 0, 0, .18)',
+        ],
+        '#cw-fallback-btn:hover' => [
+            'background-color: var(--cinatra-widget-hover, ButtonFace)',
+            'color: var(--cinatra-widget-hover-foreground, ButtonText)',
+        ],
+        '#cw-fallback-btn:focus-visible' => [
+            'border-color: var(--cinatra-widget-ring, #44657f)',
+            'outline: 3px solid var(--cinatra-widget-ring-halo, #c7d1d9)',
+        ],
+        '#cw-fallback-error' => [
+            'background-color: var(--cinatra-widget-surface, Canvas)',
+            'color: var(--cinatra-widget-foreground, CanvasText)',
+            'border: 1px solid var(--cinatra-widget-border, ButtonBorder)',
+            'box-shadow: 0 4px 12px rgba(0, 0, 0, .1)',
+        ],
+        '#cw-fallback-error .cw-fe-icon' => [
+            'color: var(--cinatra-widget-muted-foreground, CanvasText)',
+        ],
+        '#cw-fallback-error .cw-fe-msg' => [
+            'color: inherit',
+        ],
+        '#cw-fallback-error .cw-fe-close' => [
+            'background: none',
+            'border: 0',
+            'color: currentColor',
+            'box-shadow: none',
+        ],
+        '#cw-fallback-error .cw-fe-close:focus-visible' => [
+            'outline: 1px solid var(--cinatra-widget-ring, #44657f)',
+        ],
+    ],
+    'dark' => [
+        '#cw-fallback-btn' => [
+            'background-color: var(--cinatra-widget-dark-frame, #0a0a0a)',
+            'color: var(--cinatra-widget-dark-logo, #fafafa)',
+            'border-color: var(--cinatra-widget-dark-launcher-border, #232323)',
+        ],
+        '#cw-fallback-btn:hover' => [
+            'background-color: var(--cinatra-widget-dark-hover, #262626)',
+            'color: var(--cinatra-widget-dark-hover-foreground, #fafafa)',
+        ],
+        '#cw-fallback-btn:focus-visible' => [
+            'border-color: var(--cinatra-widget-dark-ring, #8fb0cc)',
+            'outline-color: var(--cinatra-widget-dark-ring-halo, #323c44)',
+        ],
+        '#cw-fallback-error' => [
+            'background-color: var(--cinatra-widget-dark-surface, #171717)',
+            'color: var(--cinatra-widget-dark-foreground, #fafafa)',
+            'border-color: var(--cinatra-widget-dark-border, #2e2e2e)',
+        ],
+        '#cw-fallback-error .cw-fe-icon' => [
+            'color: var(--cinatra-widget-dark-muted-foreground, #a1a1a1)',
+        ],
+        '#cw-fallback-error .cw-fe-close:focus-visible' => [
+            'outline-color: var(--cinatra-widget-dark-ring, #8fb0cc)',
+        ],
+    ],
 ];
-$theme_css_wrong = static function (string $css) use ($theme_css_refs): array {
-    $wrong = [];
-    $dark  = '/@media \(prefers-color-scheme: dark\) \{(.*?)\n\}/s';
-    preg_match($dark, $css, $dark_rules);
-    foreach (['light' => (string) preg_replace($dark, '', $css), 'dark' => $dark_rules[1] ?? ''] as $mode => $rules) {
-        preg_match_all('/([^{};]+)\{([^{}]*)\}/', $rules, $matches, PREG_SET_ORDER);
-        foreach ($matches as [, $selectors, $declarations]) {
-            $focus = 'light' === $mode && [] === preg_grep('/:focus(?:-visible)?\s*$/', explode(',', $selectors), PREG_GREP_INVERT);
-            foreach (explode(';', $declarations) as $declaration) {
-                [$property, $value] = array_map('trim', explode(':', $declaration, 2)) + ['', ''];
-                if ('box-shadow' === $property) {
-                    $ok = 1 === preg_match('/^(?:none|(?:0|\d+px)(?: (?:0|\d+px)){2,3} rgba\(0, 0, 0, 0?\.\d+\))$/', $value);
-                } elseif (1 === preg_match('/^(?:color|fill|stroke|background|background-color|border(?:-(?:top|right|bottom|left))?(?:-color)?|outline(?:-color)?)$/', $property)) {
-                    $refs = $focus ? [$theme_css_refs['light'], $theme_css_refs['focus']] : $theme_css_refs[$mode];
-                    $rest = (string) preg_replace($refs, '', $value);
-                    $ok   = 1 === preg_match('/^(?:\s|none|solid|inherit|currentColor|0|\d+px)*$/', $rest);
-                } else {
-                    $ok = 0 === preg_match('/#[0-9a-f]{3,8}\b|(?:rgb|hsl|hwb|lab|lch|color)a?(?:-mix)?\(/i', $value);
-                }
-                if (! $ok) {
-                    $wrong[] = $mode . ' ' . trim($selectors) . ': ' . trim($declaration);
+// The properties that hold no colour. Each other property counts as a colour.
+$theme_css_plain = explode(' ', 'align-items border-radius bottom box-sizing cursor display flex flex-shrink font '
+    . 'font-display font-family font-size font-style font-weight gap height '
+    . 'justify-content letter-spacing line-height margin min-height min-width opacity '
+    . 'outline-offset overflow-wrap padding place-items position right src text-transform '
+    . 'transition width z-index');
+// A part of the style sheet that is not a plain rule stands in the result as it is.
+$theme_css_read = static function (string $css) use ($theme_css_plain): array {
+    $found = [];
+    foreach (array_combine(['light', 'dark'], explode('@media (prefers-color-scheme: dark) {', $css, 2) + ['', '']) as $mode => $part) {
+        $rule = '/([^{}]+)\{([^{}]*)\}/';
+        preg_match_all($rule, $part, $rules, PREG_SET_ORDER);
+        foreach ($rules as [, $selector, $declarations]) {
+            foreach (array_filter(array_map('trim', explode(';', $declarations))) as $declaration) {
+                if (! in_array(trim(explode(':', $declaration)[0]), $theme_css_plain, true)) {
+                    $found[$mode][trim($selector)][] = $declaration;
                 }
             }
         }
+        $rest = trim((string) preg_replace($rule, '', $part));
+        if (('dark' === $mode ? '}' : '') !== $rest) {
+            $found[$mode]['not read'] = $rest;
+        }
     }
-    return $wrong;
+    return $found;
 };
-check('each colour of the fallback style sheet is a role of the theme; a literal is the fallback of the ring in a focus rule or of a dark role in the dark rule, or the black of a shadow',
-    $theme_css_wrong((string) $theme_css_code) === [] && preg_match_all('/#[0-9a-f]{6}/', (string) $theme_css_code) >= 3);
-// The scan must see each fault, or the check above proves nothing.
+check('the fallback style sheet has one @media block, for dark, and no other at-rule but the font',
+    preg_match_all('/@[^{;]+/', (string) $theme_css_code, $theme_css_at) === 2
+    && array_map('trim', $theme_css_at[0]) === ['@font-face', '@media (prefers-color-scheme: dark)']);
+check('the colours of the fallback style sheet are the expected ones: each in its rule, with its role and its fallback',
+    $theme_css_read((string) $theme_css_code) === $theme_css_colours);
+// The read must see each fault, or the check above proves nothing.
 foreach ([
-    'the ring literal on the button at rest'      => ['border: 1px solid var(--cinatra-widget-launcher-border, ButtonBorder);', 'border: 1px solid var(--cinatra-widget-launcher-border, ButtonBorder); border-color: var(--cinatra-widget-ring, #44657f);'],
-    'the name of a colour on the button at rest'  => ['background-color: var(--cinatra-widget-frame, ButtonFace)', 'background-color: red'],
-    'a dark value outside the dark rule'          => ['color: var(--cinatra-widget-foreground, CanvasText)', 'color: var(--cinatra-widget-dark-foreground, #fafafa)'],
-    'a literal without a role in the dark rule'   => ['background-color: var(--cinatra-widget-dark-surface, #171717)', 'background-color: #171717'],
-    'a coloured shadow'                           => ['0 4px 16px rgba(0, 0, 0, .18)', '0 4px 16px rgba(255, 0, 0, .18)'],
+    'the ring literal on the button at rest' => [
+        'border: 1px solid var(--cinatra-widget-launcher-border, ButtonBorder);',
+        'border: 1px solid var(--cinatra-widget-launcher-border, ButtonBorder); border-color: var(--cinatra-widget-ring, #44657f);',
+    ],
+    'the ring literal as a ground in a focus rule' => [
+        'outline: 3px solid var(--cinatra-widget-ring-halo, #c7d1d9);',
+        'outline: 3px solid var(--cinatra-widget-ring-halo, #c7d1d9); background-color: var(--cinatra-widget-ring, #44657f);',
+    ],
+    'a misspelled dark role' => [
+        'var(--cinatra-widget-dark-muted-foreground, #a1a1a1)',
+        'var(--cinatra-widget-dark-mutted-foreground, #a1a1a1)',
+    ],
+    'the dark ground role as the dark text' => [
+        'color: var(--cinatra-widget-dark-foreground, #fafafa)',
+        'color: var(--cinatra-widget-dark-surface, #171717)',
+    ],
+    'a colour property outside the list' => [
+        'cursor: pointer;',
+        'cursor: pointer; caret-color: red;',
+    ],
+    'a coloured shadow' => [
+        '0 4px 16px rgba(0, 0, 0, .18)',
+        '0 4px 16px rgba(255, 0, 0, .18)',
+    ],
 ] as $theme_case => [$theme_right, $theme_fault]) {
     $theme_changed = str_replace($theme_right, $theme_fault, (string) $theme_css_code);
-    check("positive control: the scan sees $theme_case",
-        $theme_changed !== $theme_css_code && count($theme_css_wrong($theme_changed)) === 1);
+    check("positive control: the read sees $theme_case",
+        $theme_changed !== $theme_css_code && $theme_css_read($theme_changed) !== $theme_css_colours);
 }
-check('the fallback style sheet reads the widget theme with a system colour fallback',
-    preg_match_all('/var\(--cinatra-widget-[a-z-]+, [A-Za-z]+\)/', (string) $theme_css_code) >= 8);
 check('the plugin file defines no theme colour constant',
     strpos((string) file_get_contents(__DIR__ . '/../cinatra.php'), 'CINATRA_THEME_') === false);
 
