@@ -102,6 +102,13 @@ function makePortStub(sink) {
   };
 }
 
+// In the page: each parent up to the root element holds the element (`isConnected` in a
+// browser). An element that the script makes and never inserts is not in the page.
+function inPage(el) {
+  if (!el || el._tag === "html") return !!el;
+  return el.host ? inPage(el.host) : !!el.parentNode && el.parentNode.children.includes(el) && inPage(el.parentNode);
+}
+
 function makeEnv(sink, opts) {
   const options = opts || {};
   const messageListeners = [];
@@ -115,7 +122,7 @@ function makeEnv(sink, opts) {
       classList: { add() {}, remove() {}, contains() { return false; } },
       attributes: {}, children: [], parentNode: null,
       _clickHandlers: [],
-      set className(v) { this._className = v; byClass[v] = this; },
+      set className(v) { this._className = v; Object.defineProperty(byClass, v, { configurable: true, get: () => (inPage(this) ? this : undefined) }); },
       get className() { return this._className; },
       set textContent(v) { this._textContent = v; },
       get textContent() { return this._textContent; },
@@ -130,27 +137,34 @@ function makeEnv(sink, opts) {
       addEventListener(type, handler) { if (type === "click") this._clickHandlers.push(handler); },
       removeEventListener() {},
       querySelector() { return null; },
-      attachShadow() { const sh = makeStubEl(false); if (isRoot) this.shadowRoot = sh; return sh; },
+      attachShadow() { const sh = makeStubEl(false); sh.host = this; if (isRoot) this.shadowRoot = sh; return sh; },
       focus() {},
       getBoundingClientRect() { return { left: 0, top: 0, width: 0, height: 0 }; },
     };
     if ((tag || "div") === "iframe") {
-      el.contentWindow = {
+      const frameWindow = {
         postMessage(msg, targetOrigin) { sink.push({ via: "window", payload: msg, targetOrigin }); },
       };
+      // As in a browser: a frame has a window only while it is in the page.
+      Object.defineProperty(el, "contentWindow", { get: () => (inPage(el) ? frameWindow : null) });
       iframeEl = el;
     }
     return el;
   }
 
   const rootEl = makeStubEl(true);
+  const html = makeStubEl(false, "html");
+  Object.assign(html, { clientWidth: 1280, clientHeight: 800 });
+  const [head, body] = ["head", "body"].map((tag) => html.appendChild(makeStubEl(false, tag)));
+  body.appendChild(rootEl);
+
   const documentStub = {
     getElementById(id) { return id === "cinatra-root" ? rootEl : null; },
     createElement(tag) { return makeStubEl(false, tag); },
     createElementNS() { return makeStubEl(false, "svg"); },
     querySelector() { return null; },
     addEventListener() {},
-    head: makeStubEl(), body: makeStubEl(), readyState: "complete",
+    documentElement: html, head, body, readyState: "complete",
   };
 
   const sandbox = {
