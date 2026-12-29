@@ -530,10 +530,13 @@ $theme_css_plain = explode(' ', 'align-items border-radius bottom box-sizing cur
     . 'justify-content letter-spacing line-height margin min-height min-width opacity '
     . 'outline-offset overflow-wrap padding place-items position right src text-transform '
     . 'transition width z-index');
-// A part of the style sheet that is not a plain rule stands in the result as it is.
+// The dark block has to be the last thing in the style sheet, with each dark rule inside it: a
+// rule after it would win over the dark ones. Without such a block all rules count as light. A
+// part that is not a plain rule stands in the result as it is.
 $theme_css_read = static function (string $css) use ($theme_css_plain): array {
     $found = [];
-    foreach (array_combine(['light', 'dark'], explode('@media (prefers-color-scheme: dark) {', $css, 2) + ['', '']) as $mode => $part) {
+    $block = '/^(.*)@media \(prefers-color-scheme: dark\) \{((?:[^{}]*\{[^{}]*\})*)\s*\}\s*$/s';
+    foreach (preg_match($block, $css, $parts) ? ['light' => $parts[1], 'dark' => $parts[2]] : ['light' => $css] as $mode => $part) {
         $rule = '/([^{}]+)\{([^{}]*)\}/';
         preg_match_all($rule, $part, $rules, PREG_SET_ORDER);
         foreach ($rules as [, $selector, $declarations]) {
@@ -544,7 +547,7 @@ $theme_css_read = static function (string $css) use ($theme_css_plain): array {
             }
         }
         $rest = trim((string) preg_replace($rule, '', $part));
-        if (('dark' === $mode ? '}' : '') !== $rest) {
+        if ('' !== $rest) {
             $found[$mode]['not read'] = $rest;
         }
     }
@@ -586,8 +589,23 @@ foreach ([
     check("positive control: the read sees $theme_case",
         $theme_changed !== $theme_css_code && $theme_css_read($theme_changed) !== $theme_css_colours);
 }
+$theme_css_text = (string) $theme_css_code;
+foreach ([
+    'the end of the dark block after its first rule' => preg_replace(
+        ['/\}\s*\}\s*$/', '/(@media[^{]*\{[^{}]*\{[^{}]*\})/'], ["}\n", "$1\n}"], $theme_css_text),
+    'the dark block before the light rules' => preg_replace('/^(.*)(@media.*)$/s', '$2$1', $theme_css_text),
+    'a light rule after the dark block' => $theme_css_text . '#cw-fallback-btn { color: var(--cinatra-widget-logo, ButtonText); }',
+] as $theme_case => $theme_changed) {
+    check("positive control: the read sees $theme_case",
+        substr_count($theme_changed, '{') === substr_count($theme_changed, '}')
+        && $theme_changed !== $theme_css_text && $theme_css_read($theme_changed) !== $theme_css_colours);
+}
+$theme_plugin_file = (string) file_get_contents(__DIR__ . '/../cinatra.php');
+check('the element that holds the window has no attribute that hides it',
+    substr_count($theme_plugin_file, 'id="cinatra-root"') === 1
+    && strpos($theme_plugin_file, "echo '<div id=\"cinatra-root\"></div>';") !== false);
 check('the plugin file defines no theme colour constant',
-    strpos((string) file_get_contents(__DIR__ . '/../cinatra.php'), 'CINATRA_THEME_') === false);
+    strpos($theme_plugin_file, 'CINATRA_THEME_') === false);
 
 // ---------------------------------------------------------------------------
 // THE SERVER-SIDE HALF OF THE GUARANTEE (codex round 0, finding 3).
