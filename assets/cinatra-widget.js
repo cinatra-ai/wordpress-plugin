@@ -775,6 +775,39 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Drags: one way for the round button and for the resize corner.
+  // ---------------------------------------------------------------------------
+  // The pointer is captured, so its moves and its release come to `el` from any place,
+  // also from above a frame. Else they go into the frame, and a drag whose release is
+  // lost goes on without a pressed button. A drag ends with the release, a cancelled
+  // pointer or a lost capture, and at the latest with the first move without the main
+  // button. A finger drags nothing: it taps the button, and on the corner it scrolls.
+  function makeDraggable(el, start, move, end) {
+    var drag = null;
+    function stop(e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      drag = null;
+      if (end) end();
+    }
+    el.addEventListener('pointerdown', function(e) {
+      if (e.button !== 0 || e.pointerType === 'touch') return;
+      el.setPointerCapture(e.pointerId);
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      start();
+    });
+    el.addEventListener('pointermove', function(e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      if (!(e.buttons & 1)) { stop(e); return; }
+      move(Math.round(e.clientX - drag.x), Math.round(e.clientY - drag.y));
+    });
+    el.addEventListener('pointerup', stop);
+    el.addEventListener('pointercancel', stop);
+    el.addEventListener('lostpointercapture', stop);
+    // The press selects no text and does not move the focus.
+    el.addEventListener('mousedown', function(e) { e.preventDefault(); });
+  }
+
+  // ---------------------------------------------------------------------------
   // Circle drag-to-reposition (session-only, no persistence)
   // ---------------------------------------------------------------------------
   function applyCirclePos(left, top) {
@@ -790,22 +823,25 @@
     return { left: left, top: top };
   }
 
-  var circleDragging = false;
-  var circleDragStartX = 0, circleDragStartY = 0;
   var circleDragStartLeft = 0, circleDragStartTop = 0;
   var circleDragMoved = false;
   var CIRCLE_DRAG_THRESHOLD = 4;
 
-  circle.addEventListener('mousedown', function(e) {
-    e.preventDefault();
+  // Each press starts anew, also the one of a finger.
+  circle.addEventListener('pointerdown', function() { circleDragMoved = false; });
+  makeDraggable(circle, function() {
     var rect = circle.getBoundingClientRect();
-    circleDragStartX = e.clientX;
-    circleDragStartY = e.clientY;
     circleDragStartLeft = rect.left;
     circleDragStartTop = rect.top;
-    circleDragging = true;
-    circleDragMoved = false;
-  });
+  }, function(dx, dy) {
+    if (!circleDragMoved && (Math.abs(dx) >= CIRCLE_DRAG_THRESHOLD || Math.abs(dy) >= CIRCLE_DRAG_THRESHOLD)) {
+      circleDragMoved = true;
+      circle.style.cursor = 'grabbing';
+    }
+    if (!circleDragMoved) return;
+    var pos = clampCirclePos(circleDragStartLeft + dx, circleDragStartTop + dy);
+    applyCirclePos(pos.left, pos.top);
+  }, function() { circle.style.cursor = ''; });
 
   // A dragged button stays on the screen when the browser window becomes smaller.
   window.addEventListener('resize', function() {
@@ -1763,8 +1799,8 @@
   // that takes its place. The script asks for the ring (focusVisible) only after a
   // click of a key (`detail` is 0 then). A click on the page
   // (below) also closes the panel; the focus then stays where the person clicked.
-  // The click that ends a drag does not open the panel. A drag that ends beside the
-  // button sends no such click, so a key never counts as the end of a drag.
+  // The click that ends a drag does not open the panel. Not each drag sends such a
+  // click to the button, so a key never counts as the end of a drag.
   circle.addEventListener('click', function(e) {
     if (circleDragMoved && e.detail) { circleDragMoved = false; e.stopPropagation(); return; }
     openWidget();
@@ -1784,9 +1820,9 @@
   // shell installs is `onBridgeMessage`, bound to the frame.
 
   // A click on the page closes the panel. A press that starts on the panel and ends
-  // on the page (a resize drag past the height limit) also sends a click to the page,
+  // on the page (a resize drag past the height limit) can also send a click to the page,
   // but it is not a click on the page: the panel stays open. The capture phase sees
-  // each press, also one that the page or the resize corner stops.
+  // each press and each click, also one that a control of the page stops.
   function isOnWidget(e) {
     var path = e.composedPath ? e.composedPath() : [];
     for (var p = 0; p < path.length; p++) { if (path[p] === rootEl) return true; }
@@ -1799,59 +1835,28 @@
     if (!isOpen || isOnWidget(e)) return;
     if (pressedOnWidget && e.detail) return; // `detail` is 0 when a key makes the click
     collapseWidget();
-  });
+  }, true);
 
   // ---------------------------------------------------------------------------
   // Resize: drag top-left corner to adjust width (left) and panel height (up). A
   // manual drag pins the height (disables the iframe-driven auto-grow). The drag
   // starts from the size on the screen, which can be smaller than the wanted size.
   // ---------------------------------------------------------------------------
-  var resizeDragging = false;
-  var resizeStartX = 0, resizeStartY = 0;
   var resizeStartWidth = 0, resizeStartPanelH = 0;
 
-  resizeEl.addEventListener('mousedown', function(e) {
-    e.preventDefault();
-    e.stopPropagation();
-    resizeDragging = true;
-    resizeStartX = e.clientX;
-    resizeStartY = e.clientY;
+  makeDraggable(resizeEl, function() {
     var box = cwWidget.getBoundingClientRect();
     resizeStartWidth = box.width;
     resizeStartPanelH = box.height;
-  });
-
-  document.addEventListener('mousemove', function(e) {
-    if (circleDragging) {
-      var dx = e.clientX - circleDragStartX;
-      var dy = e.clientY - circleDragStartY;
-      if (!circleDragMoved && (Math.abs(dx) >= CIRCLE_DRAG_THRESHOLD || Math.abs(dy) >= CIRCLE_DRAG_THRESHOLD)) {
-        circleDragMoved = true;
-        circle.style.cursor = 'grabbing';
-      }
-      if (circleDragMoved) {
-        var newLeft = circleDragStartLeft + dx;
-        var newTop = circleDragStartTop + dy;
-        var clamped = clampCirclePos(newLeft, newTop);
-        applyCirclePos(clamped.left, clamped.top);
-      }
-    }
-    if (!resizeDragging) return;
-    var dw = resizeStartX - e.clientX; // drag left = wider
-    var dh = resizeStartY - e.clientY; // drag up = taller
+  }, function(dx, dy) {
     userResizedPanel = true;
-    currentWidth = Math.max(320, Math.min(windowSize().width - 48, resizeStartWidth + dw));
-    currentPanelHeight = Math.max(MIN_PANEL_HEIGHT, Math.min(maxPanelHeight(), resizeStartPanelH + dh));
+    // Left is wider, up is taller.
+    currentWidth = Math.max(320, Math.min(windowSize().width - 48, resizeStartWidth - dx));
+    currentPanelHeight = Math.max(MIN_PANEL_HEIGHT, Math.min(maxPanelHeight(), resizeStartPanelH - dy));
     setWidgetSize();
   });
-
-  document.addEventListener('mouseup', function() {
-    if (circleDragging) {
-      circleDragging = false;
-      circle.style.cursor = '';
-    }
-    resizeDragging = false;
-  });
+  // The mousedown of the corner does not reach the page.
+  resizeEl.addEventListener('mousedown', function(e) { e.stopPropagation(); });
 
   // Synchronous mount construction is complete: mark mounted (this hides the
   // fallback chrome). Set LAST so any throw above leaves the fallback visible.
