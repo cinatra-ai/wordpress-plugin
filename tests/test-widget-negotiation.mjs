@@ -72,6 +72,13 @@ function makeStorageStub(seed) {
   };
 }
 
+// In the page: each parent up to the root element holds the element (`isConnected` in a
+// browser). An element that the script makes and never inserts is not in the page.
+function inPage(el) {
+  if (!el || el._tag === "html") return !!el;
+  return el.host ? inPage(el.host) : !!el.parentNode && el.parentNode.children.includes(el) && inPage(el.parentNode);
+}
+
 function makeEnv(fetchImpl, sharedRoot, captured, configOverrides, windowOverrides) {
   let attachShadowCount = 0;
   let randCalls = 0;
@@ -92,7 +99,8 @@ function makeEnv(fetchImpl, sharedRoot, captured, configOverrides, windowOverrid
       _loadHandlers: [],
       set className(v) {
         this._className = v;
-        if (captured) { captured.byClass[v] = this; }
+        // A check finds an element by its class only while the element is in the page.
+        if (captured) { Object.defineProperty(captured.byClass, v, { configurable: true, get: () => (inPage(this) ? this : undefined) }); }
       },
       get className() { return this._className; },
       set textContent(v) { this._textContent = v; },
@@ -112,7 +120,6 @@ function makeEnv(fetchImpl, sharedRoot, captured, configOverrides, windowOverrid
       addEventListener(type, handler) {
         if (type === "click") {
           this._clickHandlers.push(handler);
-          if (captured) { captured.clickHandlers.push(handler); }
         } else if (type === "load") {
           this._loadHandlers.push(handler);
         }
@@ -122,6 +129,7 @@ function makeEnv(fetchImpl, sharedRoot, captured, configOverrides, windowOverrid
       attachShadow() {
         attachShadowCount++;
         const sh = makeStubEl(false);
+        sh.host = this;
         if (isRoot) { this.shadowRoot = sh; }
         return sh;
       },
@@ -131,11 +139,13 @@ function makeEnv(fetchImpl, sharedRoot, captured, configOverrides, windowOverrid
     if ((tag || "div") === "iframe") {
       // The frame window: the bridge captures it as `frameWindow` and posts the
       // CONTEXT message to it (addressed to the Cinatra origin). Record every post.
-      el.contentWindow = {
+      const frameWindow = {
         postMessage(msg, targetOrigin) {
           if (captured) { captured.windowPosts.push({ msg, targetOrigin }); }
         },
       };
+      // As in a browser: a frame has a window only while it is in the page.
+      Object.defineProperty(el, "contentWindow", { get: () => (inPage(el) ? frameWindow : null) });
       if (captured) { captured.iframeEl = el; }
     }
     return el;
@@ -143,14 +153,20 @@ function makeEnv(fetchImpl, sharedRoot, captured, configOverrides, windowOverrid
 
   const rootEl = sharedRoot || makeStubEl(true);
 
+  const html = makeStubEl(false, "html");
+  Object.assign(html, { clientWidth: 1280, clientHeight: 800 });
+  const [head, body] = ["head", "body"].map((tag) => html.appendChild(makeStubEl(false, tag)));
+  body.appendChild(rootEl);
+
   const documentStub = {
     getElementById(id) { return id === "cinatra-root" ? rootEl : null; },
     createElement(tag) { return makeStubEl(false, tag); },
     createElementNS() { return makeStubEl(false, "svg"); },
     querySelector() { return null; },
     addEventListener() {},
-    head: makeStubEl(),
-    body: makeStubEl(),
+    documentElement: html,
+    head,
+    body,
     readyState: "complete",
   };
 
@@ -229,7 +245,7 @@ function makeEnv(fetchImpl, sharedRoot, captured, configOverrides, windowOverrid
 async function flush(n) { for (let i = 0; i < (n || 20); i++) { await Promise.resolve(); } }
 
 function newCaptured() {
-  return { clickHandlers: [], byClass: {}, iframeEl: null, iframeSrc: null, windowPosts: [], invalidations: [] };
+  return { byClass: {}, iframeEl: null, iframeSrc: null, windowPosts: [], invalidations: [] };
 }
 
 // Boot the IIFE and settle the microtask queue. The shell mounts synchronously;
@@ -381,7 +397,7 @@ async function main() {
       src.toLowerCase().indexOf("token") === -1;
     check(
       "open -> iframe framed at /embed/assistant (public disambiguators only, nothing token-shaped)",
-      !preOpenIframe && !!iframe && srcOk && noTokenInUrl,
+      !preOpenIframe && inPage(iframe) && srcOk && noTokenInUrl,
     );
     // The sandbox is asserted as an EXACT token set, in both directions. The two
     // popup grants are REQUIRED at protocol 2 — the frame calls window.open() for
@@ -491,7 +507,7 @@ async function main() {
 
     // (7) resize: an in-range height ABOVE the panel cap is CLAMPED (not trusted);
     //     a height OVER the schema max is REJECTED. maxPanelHeight() ==
-    //     innerHeight(800) - 48 == 752; RESIZE_MAX_HEIGHT == 20000.
+    //     window height (800) - 48 == 752; RESIZE_MAX_HEIGHT == 20000.
     const cwWidget = captured.byClass["cw-widget"];
     deliverToWindow({ origin: INSTANCE_ORIGIN, source: frameWin, data: { type: "cinatra.embed.resize", protocolVersion: 2, correlationId, seq: 1, height: 5000 } });
     await flush();
@@ -1002,80 +1018,154 @@ async function main() {
   // THE WINDOW AND THE ROUND BUTTON. The real script runs on the stubs, a person clicks
   // and drags, and each check reads what the script did to the elements. The stubs have no
   // layout: `boxes` holds the box that an element reports when the script measures it.
+  // Three rules of a browser are in the stubs: an event goes from the window down to its
+  // target and back up, a press moves the focus to the pressed control or else to the body,
+  // and an element that does not show cannot be pressed and cannot have the focus.
   // -------------------------------------------------------------------------
   const startWindow = async (visualViewport) => {
     const captured = newCaptured();
     const env = makeEnv(() => Promise.resolve({ ok: true, status: 200 }), undefined, captured);
     const { document: doc, window: win } = env.sandbox;
+    const { documentElement: root, body: page } = doc;
     const listeners = [];
     const listen = (target) => {
       const add = target.addEventListener;
-      target.addEventListener = (type, handler, ...rest) => {
-        listeners.push({ target, type, handler });
-        if (add) add.call(target, type, handler, ...rest);
+      target.addEventListener = (type, handler, capture) => {
+        listeners.push({ target, type, handler, capture: capture === true });
+        if (add) add.call(target, type, handler);
       };
     };
-    const send = (target, type, event) => {
-      let stopped = false;
-      const e = { preventDefault() {}, stopPropagation() { stopped = true; }, ...event };
-      for (const l of listeners) if (l.target === target && l.type === type) l.handler(e);
-      return !stopped;
+    const way = (target) => (target === win || target === visualViewport ? [target]
+      : target === doc ? [doc, win] : [target, ...way(target.parentNode || target.host || doc)]);
+    const send = (target, type, init) => {
+      const path = way(target);
+      const e = {
+        composedPath: () => path,
+        preventDefault() { e.prevented = true; },
+        stopPropagation() { e.stopped = true; },
+        ...init,
+      };
+      for (const capture of [true, false]) {
+        for (const at of capture ? [...path].reverse() : path) {
+          if (e.stopped) return e;
+          for (const l of listeners) if (l.target === at && l.type === type && l.capture === capture) l.handler(e);
+        }
+      }
+      return e;
     };
-    const shown = (el) => !el || (el.style.display !== "none" && shown(el.parentNode));
+    // On the screen: in the page, and no element around it is hidden.
+    const shown = (el) => inPage(el) && (el === root ||
+      (el.style.display !== "none" && el.style.visibility !== "hidden" && !el.hidden && shown(el.parentNode || el.host)));
     const boxes = new Map();
-    const focused = [];
+    const rings = [];
+    let active = page;
+    const focused = () => (shown(active) ? active : page);
+    const takesFocus = (el) => shown(el) && ["a", "button", "input"].includes(el._tag);
     const create = doc.createElement;
     doc.createElement = (tag) => {
       const el = create(tag);
       listen(el);
-      el.focus = (options) => { if (shown(el)) focused.push({ el, ring: options.focusVisible }); };
+      el.focus = (options) => { if (takesFocus(el)) { active = el; rings.push(options && options.focusVisible); } };
+      el.blur = () => { if (active === el) active = page; };
       el.getBoundingClientRect = () => ({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0, ...boxes.get(el) });
       return el;
     };
     [doc, win].forEach(listen);
+    page.blur = () => {};
     if (visualViewport) { listen(visualViewport); win.visualViewport = visualViewport; }
     vm.runInNewContext(WIDGET_SRC, env.sandbox, { filename: "cinatra-widget.js" });
     await flush();
-    const page = doc.body;
-    // The way of an event: an element of the widget, then the document.
-    const at = (el, type, event) => {
-      const e = { ...event, composedPath: () => (el === page ? [page] : [el, env.rootEl, page]) };
-      if (type === "pointerdown" || send(el, type, e)) send(doc, type, e);
+    const shadow = env.rootEl.shadowRoot;
+    const inShadow = (el) => way(el).includes(shadow);
+    Object.defineProperty(doc, "activeElement", { get: () => (inShadow(focused()) ? env.rootEl : focused()) });
+    Object.defineProperty(shadow, "activeElement", { get: () => (inShadow(focused()) ? focused() : null) });
+    // A step on an element that does not show is an error of its own, and nothing is sent.
+    const usable = (el) => {
+      if (!shown(el)) check(`a person uses ${el ? el._className || el._tag : "an element"}, but it does not show`, false);
+      return shown(el);
     };
-    const click = (el, detail = 1) => {
-      if (detail) for (const type of ["pointerdown", "mousedown", "mouseup"]) at(el, type, { clientX: 0, clientY: 0 });
-      at(el, "click", { detail }); // `detail` is 0 for the click that a key makes
+    const press = (el) => {
+      if (!usable(el)) return;
+      send(el, "pointerdown");
+      if (!send(el, "mousedown", { clientX: 0, clientY: 0 }).prevented) active = takesFocus(el) ? el : page;
     };
+    const release = (el) => { if (usable(el)) { send(el, "mouseup"); send(el, "click", { detail: 1 }); } };
+    const click = (el) => { press(el); release(el); };
+    // The Tab key moves the focus to `el`. Enter then makes a click with `detail` 0.
+    const tabTo = (el) => { if (usable(el)) active = el; };
+    const enter = (el) => { tabTo(el); if (focused() === el) send(el, "click", { detail: 0 }); };
     // Press on `el`, move by (dx, dy), release on `end`: the browser sends the click there.
     const drag = (el, dx, dy, end) => {
-      at(el, "pointerdown", {});
-      at(el, "mousedown", { clientX: 0, clientY: 0 });
+      press(el);
       send(doc, "mousemove", { clientX: dx, clientY: dy });
-      send(doc, "mouseup", {});
-      at(end, "click", { detail: 1 });
+      release(end);
+    };
+    // The size of the browser window, and the space that its scrollbars take.
+    const setWindow = (width, height, bars = 0) => {
+      Object.assign(win, { innerWidth: width, innerHeight: height });
+      Object.assign(root, { clientWidth: width - bars, clientHeight: height - bars });
+      send(win, "resize");
+    };
+    // The assistant asks for the focus. Its frame is there from the first opening on.
+    let seq = 0;
+    const assistantAsks = () => {
+      const say = (data) => env.messageListeners.forEach((l) =>
+        l({ origin: INSTANCE_ORIGIN, source: captured.iframeEl.contentWindow, data: { protocolVersion: 2, ...data } }));
+      if (!seq) say({ type: "cinatra.embed.ready", nonce: "windowNonce0123456789abc", seq: 0 });
+      const { correlationId } = captured.windowPosts[0].msg;
+      say({ type: "cinatra.embed.focus", correlationId, seq: ++seq, focus: true });
     };
     const { "cw-circle": button, "cw-widget": panel, "cw-close": close, "cw-resize": corner } = captured.byClass;
-    const css = env.rootEl.shadowRoot.children[0].textContent;
-    return { win, send, shown, boxes, focused, page, click, drag, button, panel, close, corner, css };
+    const [input, link] = ["input", "a"].map((tag) => page.appendChild(doc.createElement(tag)));
+    return {
+      root, send, shown, boxes, rings, focused, click, tabTo, enter, drag, setWindow, assistantAsks,
+      page, input, link, button, panel, close, corner, css: shadow.children[0].textContent,
+    };
   };
 
   {
-    const { shown, focused, page, click, button, panel, close } = await startWindow();
+    const { shown, rings, click, enter, button, panel, close } = await startWindow();
+    const before = shown(button) && !shown(panel);
     click(button);
-    const opened = shown(panel) && !shown(button);
+    const opened = shown(panel) && shown(close) && !shown(button);
     click(close);
     check("window: on opening the window shows and the round button does not, the close control turns this back",
-      opened && !shown(panel) && shown(button));
-    check("window: the focus goes to the close control on opening and to the round button on closing",
-      focused.length === 2 && focused[0].el === close && focused[1].el === button);
-    click(button, 0);
-    click(close, 0);
-    check("window: the script asks for the focus ring after a key and not after the mouse",
-      focused.map((f) => f.ring).join() === "false,false,true,true");
-    click(button);
-    click(page);
-    check("window: a click on the page closes it and leaves the focus where the person clicked",
-      !shown(panel) && shown(button) && focused.length === 5);
+      before && opened && !shown(panel) && shown(button));
+    enter(button);
+    enter(close);
+    check("window: the script asks for the focus ring after a key and not after the mouse", rings.join() === "false,false,true,true");
+  }
+
+  {
+    // Each way to close the window with each way to open it again.
+    const closings = [
+      ["a click on the close control", (w) => w.click(w.close), "button", "the round button"],
+      ["Enter on the close control", (w) => w.enter(w.close), "button", "the round button"],
+      ["a click beside the window", (w) => w.click(w.page), "page", "the page"],
+      ["a click into an input of the page", (w) => w.click(w.input), "input", "that input"],
+      ["a click on a link of the page", (w) => w.click(w.link), "link", "that link"],
+      ["Enter on a link of the page", (w) => w.enter(w.link), "link", "that link"],
+    ];
+    const openings = [(w) => w.click(w.button), (w) => w.enter(w.button), (w) => w.assistantAsks()];
+    for (const [name, closeIt, place, placeName] of closings) {
+      const runs = [];
+      for (const openIt of openings) {
+        const w = await startWindow();
+        w.click(w.button);
+        closeIt(w);
+        const closed = !w.shown(w.panel) && w.focused() === w[place];
+        openIt(w);
+        runs.push(closed && w.shown(w.panel) && w.focused() === w.close);
+      }
+      check(`focus: ${name} closes the window with the focus on ${placeName}; the mouse, Enter or a request of the assistant opens it with the focus on the close control`,
+        runs.join() === "true,true,true");
+    }
+    const w = await startWindow();
+    w.click(w.button);
+    w.tabTo(w.input);
+    w.assistantAsks();
+    check("focus: a request of the assistant while the window is open leaves the focus where it is",
+      w.shown(w.panel) && w.focused() === w.input);
   }
 
   {
@@ -1092,6 +1182,18 @@ async function main() {
   }
 
   {
+    const { click, drag, setWindow, page, button, panel, corner, css } = await startWindow();
+    setWindow(1000, 700, 15);
+    click(button);
+    drag(corner, -5000, -5000, page);
+    check("size: a drag of the corner stops 48px below the window without its scrollbars (985 by 685px)",
+      panel.style.width === "937px" && panel.style.height === "637px");
+    const [, width, height] = css.match(/\.cw-widget \{[^}]*max-width: ([^;]+); max-height: ([^;]+);/) || [];
+    check("size: the style sheet limits the window by 100%, which leaves out the scrollbars, in width and in height",
+      width === "min(100% - 48px, 100vw - 48px)" && height === "min(100% - 48px, 100vh - 48px)");
+  }
+
+  {
     // A phone of 360 by 740px. Its keyboard takes the lower 300px, then the part that shows
     // moves down the page by 100px. The box stands where the script puts its lower edge.
     const seen = { width: 360, height: 740, offsetLeft: 0, offsetTop: 0, scale: 1 };
@@ -1103,24 +1205,36 @@ async function main() {
     send(seen, "resize");
     check("size: when the keyboard of a phone opens, the window moves up by its height and is at most as high as the rest less 48px",
       before === "" && panel.style.bottom === "324px" && panel.style.maxHeight === "min(100% - 48px, 100vh - 48px, 392px)");
+    check("size: on a phone the window is at most as wide as the part that shows less 48px, and never wider than the style sheet allows",
+      panel.style.maxWidth === "min(100% - 48px, 100vw - 48px, 312px)");
     seen.offsetTop = 100;
     send(seen, "scroll");
     check("size: when the part that shows moves down by 100px, the window follows it", panel.style.bottom === "224px");
   }
 
   {
-    const { win, send, shown, click, drag, button, panel, close } = await startWindow();
+    const { root, shown, click, drag, setWindow, button, panel, close } = await startWindow();
+    const place = () => `${button.style.left} ${button.style.top}`;
     drag(button, 200, 100, button);
     const still = !shown(panel);
     click(button);
     check("drag: the click that ends a drag of the round button does not open the window, the next click does",
       still && shown(panel));
     click(close);
-    const place = `${button.style.left} ${button.style.top}`;
-    Object.assign(win, { innerWidth: 150, innerHeight: 120 });
-    send(win, "resize");
+    const kept = place();
+    setWindow(150, 120);
     check("drag: the round button keeps the place it was dragged to, and stays on the screen when the browser window gets smaller",
-      place === "200px 100px" && `${button.style.left} ${button.style.top}` === "90px 60px");
+      kept === "200px 100px" && place() === "90px 60px");
+    setWindow(1000, 700, 15);
+    drag(button, 5000, 5000, button);
+    const limit = place();
+    setWindow(800, 600, 15);
+    check("drag: the round button stops at the scrollbars (15px), in a drag and when the browser window gets smaller",
+      limit === "925px 625px" && place() === "725px 525px");
+    root.clientHeight = 9000; // a page without a doctype
+    drag(button, 5000, 5000, button);
+    check("drag: the round button stops at the edge of the window when the root element is higher than the window",
+      place() === "725px 540px");
   }
 
   // -------------------------------------------------------------------------

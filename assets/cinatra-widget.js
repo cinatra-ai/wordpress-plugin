@@ -592,14 +592,15 @@
     /* Expanded widget: position:fixed container. It opens at 580 by 460px in
        the place of the launcher, 24px from the right and the bottom (new), and
        never runs past the viewport: at most the viewport less 24px on each
-       side. The height takes the smaller of two values, so that the header with
-       the close control stays on the screen of a phone: 100vh is too high when
-       the phone shows its address bar, and 100% is too high when the page is
-       wider than the phone. This rule does not know the on-screen keyboard, so
-       fitPanel() below narrows it to the part of the page that shows. */
+       side. The width and the height each take the smaller of two values, so
+       that the header with the close control stays on the screen: 100vw and
+       100vh count the space of a scrollbar, 100vh is also too high when a phone
+       shows its address bar, and 100% is too large when the page is wider than
+       the phone. This rule does not know the on-screen keyboard, so fitPanel()
+       below narrows it to the part of the page that shows. */
     '.cw-widget {',
     '  position: fixed; bottom: 24px; right: 24px;',
-    '  max-width: calc(100vw - 48px); max-height: min(100% - 48px, 100vh - 48px);',
+    '  max-width: min(100% - 48px, 100vw - 48px); max-height: min(100% - 48px, 100vh - 48px);',
     '  z-index: 10000000;',
     '}',
 
@@ -762,6 +763,17 @@
   circle.appendChild(makeLogoSvg());
   shadow.appendChild(circle);
 
+  // The window without its scrollbars: innerWidth and innerHeight count them, the root
+  // element does not. In a page without a doctype the root element can be higher than
+  // the window, so the smaller value counts.
+  function windowSize() {
+    var root = document.documentElement;
+    return {
+      width: Math.min(window.innerWidth, root.clientWidth),
+      height: Math.min(window.innerHeight, root.clientHeight)
+    };
+  }
+
   // ---------------------------------------------------------------------------
   // Circle drag-to-reposition (session-only, no persistence)
   // ---------------------------------------------------------------------------
@@ -772,8 +784,9 @@
     circle.style.bottom = 'auto';
   }
   function clampCirclePos(left, top) {
-    left = Math.max(0, Math.min(window.innerWidth - 60, left));
-    top = Math.max(0, Math.min(window.innerHeight - 60, top));
+    var size = windowSize();
+    left = Math.max(0, Math.min(size.width - 60, left));
+    top = Math.max(0, Math.min(size.height - 60, top));
     return { left: left, top: top };
   }
 
@@ -809,7 +822,7 @@
   var MIN_PANEL_HEIGHT = 460;
   var userResizedPanel = false;   // a manual drag pins the height (disables auto-grow)
 
-  function maxPanelHeight() { return Math.max(MIN_PANEL_HEIGHT, window.innerHeight - 48); }
+  function maxPanelHeight() { return Math.max(MIN_PANEL_HEIGHT, windowSize().height - 48); }
 
   function setWidgetSize() {
     cwWidget.style.width = currentWidth + 'px';
@@ -842,7 +855,7 @@
     placePanel(
       hiddenRight > 0.5 ? 24 + hiddenRight + 'px' : '',
       hiddenBottom > 0.5 ? 24 + hiddenBottom + 'px' : '',
-      'min(100vw - 48px, ' + (visible.width - 48) + 'px)',
+      'min(100% - 48px, 100vw - 48px, ' + (visible.width - 48) + 'px)',
       'min(100% - 48px, 100vh - 48px, ' + (visible.height - 48) + 'px)');
   }
 
@@ -1357,14 +1370,13 @@
     setWidgetSize();
   }
 
-  // §5 focus: advisory. Bring the panel forward / keep it open on a focus request.
+  // §5 focus: advisory. A focus request opens a closed panel, and the focus then goes
+  // into the panel from any place on the page. An open panel stays as it is.
   function handleFocus(focus) {
     if (typeof focus !== 'boolean') return;
     if (focus && !isOpen) {
-      // The circle goes away: a focus on it moves to the control that takes its place.
-      var circleHadFocus = shadow.activeElement === circle;
       openWidget();
-      if (circleHadFocus) { closeBtn.focus(); }
+      closeBtn.focus();
     }
   }
 
@@ -1828,7 +1840,7 @@
     var dw = resizeStartX - e.clientX; // drag left = wider
     var dh = resizeStartY - e.clientY; // drag up = taller
     userResizedPanel = true;
-    currentWidth = Math.max(320, Math.min(window.innerWidth - 48, resizeStartWidth + dw));
+    currentWidth = Math.max(320, Math.min(windowSize().width - 48, resizeStartWidth + dw));
     currentPanelHeight = Math.max(MIN_PANEL_HEIGHT, Math.min(maxPanelHeight(), resizeStartPanelH + dh));
     setWidgetSize();
   });
