@@ -775,6 +775,23 @@
   }
 
   // ---------------------------------------------------------------------------
+  // The click that ends a press. The browser sends it in the same task as the release, so
+  // what a press leaves for its click counts in that task only. A release that sends no
+  // click, a cancelled pointer and a release that the page never sees leave nothing for a
+  // later click. The click of a script is not trusted, so it never ends a press.
+  // ---------------------------------------------------------------------------
+  var releasing = false;
+  function onRelease() {
+    releasing = true;
+    setTimeout(function() { releasing = false; }, 0);
+  }
+  // Both events: a page can cancel the mouse events of a press, and a release while another
+  // button stays down is no pointerup.
+  document.addEventListener('pointerup', onRelease, true);
+  document.addEventListener('mouseup', onRelease, true);
+  function endsPress(e) { return releasing && e.isTrusted; }
+
+  // ---------------------------------------------------------------------------
   // Circle drag-to-reposition (session-only, no persistence)
   // ---------------------------------------------------------------------------
   function applyCirclePos(left, top) {
@@ -1763,11 +1780,9 @@
   // that takes its place. The script asks for the ring (focusVisible) only after a
   // click of a key (`detail` is 0 then). A click on the page
   // (below) also closes the panel; the focus then stays where the person clicked.
-  // The click that ends a drag does not open the panel. A drag that ends beside the
-  // button sends no such click, so the click of a key or of a script never counts as
-  // the end of a drag.
+  // The click that ends a drag does not open the panel.
   circle.addEventListener('click', function(e) {
-    if (circleDragMoved && isPointerClick(e)) { circleDragMoved = false; e.stopPropagation(); return; }
+    if (circleDragMoved && endsPress(e)) { e.stopPropagation(); return; }
     openWidget();
     closeBtn.focus({ focusVisible: !e.detail });
   });
@@ -1786,25 +1801,18 @@
 
   // A click on the page closes the panel. A press that starts on the panel and ends
   // on the page (a resize drag past the height limit) also sends a click to the page,
-  // but it is not a click on the page: the panel stays open. The first click of the
-  // person after the press is the only one that can belong to it, so that click takes
-  // the mark back. The capture phase sees each press and each click, also one that a
-  // control of the page stops.
+  // but it is not a click on the page: the panel stays open. The capture phase sees each
+  // press and each click, also one that a control of the page stops.
   function isOnWidget(e) {
     var path = e.composedPath ? e.composedPath() : [];
     for (var p = 0; p < path.length; p++) { if (path[p] === rootEl) return true; }
     return false;
   }
-  // The click of a mouse, a pen or a finger. For a key `detail` is 0, and a click that a
-  // script makes is not trusted.
-  function isPointerClick(e) { return e.isTrusted && e.detail > 0; }
   var pressedOnWidget = false;
   document.addEventListener('pointerdown', function(e) { pressedOnWidget = isOnWidget(e); }, true);
 
   document.addEventListener('click', function(e) {
-    var endsPress = pressedOnWidget && isPointerClick(e);
-    if (e.isTrusted) pressedOnWidget = false;
-    if (!isOpen || isOnWidget(e) || endsPress) return;
+    if (!isOpen || isOnWidget(e) || (pressedOnWidget && endsPress(e))) return;
     collapseWidget();
   }, true);
 

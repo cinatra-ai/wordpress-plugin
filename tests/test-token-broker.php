@@ -303,10 +303,8 @@ check('CRLF line ends, a second final line end, a semicolon before the brace and
 check('a role this plugin does not know is left out, the rest stays',
     count(cinatra_parse_widget_theme($with_new)) === 11
     && !array_key_exists('--cinatra-widget-future-role', cinatra_parse_widget_theme($with_new)));
-check('another format version is refused',
-    cinatra_parse_widget_theme(str_replace('format=1', 'format=2', $theme_good)) === []);
 check('a name twice is refused',
-    cinatra_parse_widget_theme($theme_head . ":root{--cinatra-widget-surface:#111111;--cinatra-widget-surface:#222222}\n") === []);
+    cinatra_parse_widget_theme($theme_head . ':root{' . $theme_decls[0] . ';' . implode(';', $theme_decls) . "}\n") === []);
 check('a value that is not #rrggbb is refused (a word, a function, upper case, 3 digits)',
     cinatra_parse_widget_theme(str_replace('#101010', 'red', $theme_good)) === []
     && cinatra_parse_widget_theme(str_replace('#101010', 'rgb(0,0,0)', $theme_good)) === []
@@ -316,7 +314,7 @@ check('a body that closes the rule and opens markup is refused',
     cinatra_parse_widget_theme(str_replace("}\n", "}</style><script>alert(1)</script>\n", $theme_good)) === []);
 check('a second rule, a property of another prefix, and text after the rule are refused',
     cinatra_parse_widget_theme($theme_good . "body{display:none}\n") === []
-    && cinatra_parse_widget_theme($theme_head . ":root{--other:#ffffff}\n") === []
+    && cinatra_parse_widget_theme($theme_head . ':root{' . implode(';', $theme_decls) . ";--other:#ffffff}\n") === []
     && cinatra_parse_widget_theme($theme_good . "x") === []);
 check('an empty body and an HTML page are refused',
     cinatra_parse_widget_theme('') === []
@@ -395,8 +393,26 @@ check('an instance with the five optional colours: the page has all sixteen, lig
     $theme_on_page($theme_body(array_merge($theme_roles, $theme_optional))) === [$theme_rule(array_merge($theme_roles, $theme_optional))]);
 check('an instance without them: the page has the eleven colours, light and dark, and no optional name',
     $theme_on_page($theme_body($theme_roles)) === [$theme_rule($theme_roles)]);
-check('one dark value that is not a colour: no dark colour is taken, the light ones stay',
-    cinatra_parse_widget_theme(str_replace('#202020', 'red</style>', $theme_body($theme_roles))) === $parsed);
+$theme_good_2 = $theme_body($theme_roles);
+$theme_dark_1 = '--cinatra-widget-surface:#202020;';
+check('a dark value that is not a colour, a dark name twice, a dark role absent: no dark colour is taken, the light ones stay',
+    substr_count($theme_good_2, $theme_dark_1) === 1
+    && cinatra_parse_widget_theme(str_replace('#202020', 'red</style>', $theme_good_2)) === $parsed
+    && cinatra_parse_widget_theme(str_replace($theme_dark_1, $theme_dark_1 . $theme_dark_1, $theme_good_2)) === $parsed
+    && cinatra_parse_widget_theme(str_replace($theme_dark_1, '', $theme_good_2)) === $parsed);
+// The bodies are correct but for the version, and each of the two is read with its own one.
+$theme_other_versions = [];
+foreach (['', '0', '3', '9', '10', '20', '1.0', '2.0'] as $version) {
+    $theme_other_versions[] = cinatra_parse_widget_theme(str_replace('format=1', 'format=' . $version, $theme_good));
+    $theme_other_versions[] = cinatra_parse_widget_theme(str_replace('format=2', 'format=' . $version, $theme_good_2));
+}
+check('a body of another format version is refused, in the form of format 1 and in the form of format 2',
+    count($parsed) === 11 && count(cinatra_parse_widget_theme($theme_good_2)) === 22
+    && $theme_other_versions === array_fill(0, 16, []));
+$theme_head_2 = strtok($theme_good_2, "\n") . "\n";
+check('the first line of one format on the rules of the other one is refused',
+    cinatra_parse_widget_theme(str_replace($theme_head, $theme_head_2, $theme_good)) === []
+    && cinatra_parse_widget_theme(str_replace($theme_head_2, $theme_head, $theme_good_2)) === []);
 
 echo "Test: a failed read prints nothing and is not repeated on the next page\n";
 foreach ([

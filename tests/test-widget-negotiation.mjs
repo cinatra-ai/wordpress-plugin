@@ -33,6 +33,7 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import { cascade, readSheet } from "./css-cascade.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WIDGET_SRC = fs.readFileSync(
@@ -161,7 +162,7 @@ function makeEnv(fetchImpl, sharedRoot, captured, configOverrides, windowOverrid
   const documentStub = {
     getElementById(id) { return id === "cinatra-root" ? rootEl : null; },
     createElement(tag) { return makeStubEl(false, tag); },
-    createElementNS() { return makeStubEl(false, "svg"); },
+    createElementNS(ns, tag) { return makeStubEl(false, tag); },
     querySelector() { return null; },
     addEventListener() {},
     documentElement: html,
@@ -589,10 +590,19 @@ async function main() {
     await flush(30);
     const firstMsg = first.captured.windowPosts[0] && first.captured.windowPosts[0].msg;
 
-    const firstStoredAt = JSON.parse(store.getItem([...store._map.keys()][0])).at;
+    // What the first page stored, before this test writes an entry of its own.
+    const firstEntries = [...store._map];
+    // One entry: the thread `id` of `user` and the time it started, nothing else, no credential.
+    const holdsOnlyThread = ([key, raw], user, id) => {
+      const entry = JSON.parse(raw);
+      return key.startsWith("cinatra.widget.thread.v1|") && key.endsWith(`|${user}`) &&
+        Object.keys(entry).sort().join() === "at,id" && entry.id === id && Number.isInteger(entry.at) &&
+        !/cwu_|cit_|cnx_/i.test(key + raw);
+    };
+    const [[threadKey, firstRaw]] = firstEntries;
+    const firstStoredAt = JSON.parse(firstRaw).at;
     // Each boot mints the same ids here, so the stored id gets a value that no boot can mint.
-    const [threadKey] = store._map.keys();
-    const mintedId = JSON.parse(store.getItem(threadKey)).id;
+    const mintedId = JSON.parse(firstRaw).id;
     const KEPT_THREAD = "KEPTthreadIDofpage1234";
     store.setItem(threadKey, JSON.stringify({ id: KEPT_THREAD, at: firstStoredAt }));
     const second = await bootOpenedBridge(undefined, { localStorage: store });
@@ -618,17 +628,9 @@ async function main() {
         firstMsg.correlationId !== firstMsg.session.threadId,
     );
     check(
-      "the ONE stored entry is a thread id and a timestamp — nothing else, and no credential",
-      store._map.size === 1 &&
-        (() => {
-          const [key, raw] = [...store._map.entries()][0];
-          const entry = JSON.parse(raw);
-          return key.indexOf("cinatra.widget.thread.v1|") === 0 &&
-            key.slice(-2) === "|7" &&                        // keyed by the CMS user
-            Object.keys(entry).sort().join(",") === "at,id" &&
-            entry.id === KEPT_THREAD &&
-            !/cwu_|cit_|cnx_/i.test(raw);
-        })(),
+      "the ONE stored entry is a thread id and a timestamp: nothing else, and no credential, as the first page stores it and after a reload",
+      firstEntries.length === 1 && holdsOnlyThread(firstEntries[0], "7", firstMsg.session.threadId) &&
+        store._map.size === 1 && holdsOnlyThread([...store._map][0], "7", KEPT_THREAD),
     );
 
     // A DIFFERENT CMS USER on the same browser profile gets a DIFFERENT thread —
@@ -651,10 +653,11 @@ async function main() {
     const otherMsg = other.captured.windowPosts[0] && other.captured.windowPosts[0].msg;
     const keys = [...store._map.keys()];
     check(
-      "a DIFFERENT CMS user on the same profile does NOT resume the first person's thread",
+      "a DIFFERENT CMS user on the same profile does NOT resume the first person's thread, and has one entry of their own, with a thread id and a timestamp only",
       !!otherMsg && otherMsg.session.threadId !== SEVENS_THREAD &&
         keys.length === 2 && keys[0] !== keys[1] &&
-        keys.some((k) => k.slice(-2) === "|7") && keys.some((k) => k.slice(-2) === "|9"),
+        [...store._map].every((entry) => (entry[0].endsWith("|9")
+          ? holdsOnlyThread(entry, "9", otherMsg.session.threadId) : holdsOnlyThread(entry, "7", SEVENS_THREAD))),
     );
 
     // NO USER, NO PERSISTENCE. A host that cannot say who is looking gets the
@@ -1028,11 +1031,13 @@ async function main() {
   // THE WINDOW AND THE ROUND BUTTON. The real script runs on the stubs, a person clicks
   // and drags, and each check reads what the script did to the elements. The stubs have no
   // layout: `boxes` holds the box that an element reports when the script measures it.
-  // Three rules of a browser are in the stubs: an event goes from the window down to its
+  // These rules of a browser are in the stubs: an event goes from the window down to its
   // target and back up, a press moves the focus to the pressed control or else to the body,
-  // and an element that does not show cannot be pressed and cannot have the focus.
+  // an element that does not show cannot be pressed and cannot have the focus, and the click
+  // of a press comes in the task of its release: a timer of the script runs after it.
+  // `look` gives the value that the style sheets give to an element (css-cascade.mjs).
   // -------------------------------------------------------------------------
-  const startWindow = async (visualViewport) => {
+  const startWindow = async ({ visualViewport, dark, theme = "" } = {}) => {
     const captured = newCaptured();
     const env = makeEnv(() => Promise.resolve({ ok: true, status: 200 }), undefined, captured);
     const { document: doc, window: win } = env.sandbox;
@@ -1047,7 +1052,16 @@ async function main() {
     };
     const way = (target) => (target === win || target === visualViewport ? [target]
       : target === doc ? [doc, win] : [target, ...way(target.parentNode || target.host || doc)]);
-    const send = (target, type, init) => {
+    const timers = [];
+    env.sandbox.setTimeout = (run) => timers.push(run);
+    let depth = 0;
+    const task = (steps) => {
+      depth++;
+      const result = steps();
+      if (!--depth) for (const run of timers.splice(0)) run();
+      return result;
+    };
+    const dispatch = (target, type, init) => {
       const path = way(target);
       const e = {
         composedPath: () => path,
@@ -1065,29 +1079,37 @@ async function main() {
       }
       return e;
     };
-    // On the screen: in the page, and neither the element nor one around it is hidden, by its own
-    // style, by a rule of the script for its class, or by an attribute.
-    let rules = [];
-    const styled = (el, property) => el.style[property] || rules.reduce((value, [, selectors, body]) => {
-      const [, set] = body.match(new RegExp(`(?:^|;)\\s*${property}: ([^;]+)`)) || [];
-      return set && selectors.split(",").some((s) => s.trim() === "." + el._className) ? set.trim() : value;
-    }, "");
+    const send = (...event) => task(() => dispatch(...event));
+    let active = page;
+    const state = { dark, hover: null, ring: false, get focus() { return active; } };
+    const styles = [];
+    const { look, fades } = cascade(() => [
+      { css: FALLBACK_CSS }, { css: theme },
+      ...styles.filter(inPage).map((el) => ({ css: el.textContent, shadow: el.parentNode.host && el.parentNode })),
+    ], state);
+    // On the screen: in the page, visible, and neither the element nor one around it, up to the
+    // host and the page, has the display "none" or the opacity 0.
     const isSet = (el, name) => !!el[name] || el.getAttribute(name) !== undefined;
-    const shown = (el) => inPage(el) && way(el).every((at) => !at.attributes || (!isSet(at, "hidden") &&
-      styled(at, "display") !== "none" && !/hidden|collapse/.test(styled(at, "visibility")) && styled(at, "opacity") !== "0"));
+    const shown = (el) => inPage(el) && look(el, "visibility") === "visible" && way(el).every((at) =>
+      !at.attributes || (look(at, "display") !== "none" && parseFloat(look(at, "opacity")) > 0));
     // There for a screen reader too: nothing takes the element, or one around it, away from it.
     const exposed = (el) => shown(el) && way(el).every((at) => !at.attributes ||
       (!isSet(at, "inert") && (at.ariaHidden || at.getAttribute("aria-hidden") || "false") === "false"));
     const boxes = new Map();
     const rings = [];
-    let active = page;
     const focused = () => (shown(active) ? active : page);
     const takesFocus = (el) => shown(el) && ["a", "button", "input"].includes(el._tag);
     const create = doc.createElement;
     doc.createElement = (tag) => {
       const el = create(tag);
       listen(el);
-      el.focus = (options) => { if (takesFocus(el)) { active = el; rings.push(options && options.focusVisible); } };
+      if (tag === "style") styles.push(el);
+      el.focus = (options) => {
+        if (!takesFocus(el)) return;
+        active = el;
+        state.ring = !!(options && options.focusVisible);
+        rings.push(state.ring);
+      };
       el.blur = () => { if (active === el) active = page; };
       el.getBoundingClientRect = () => ({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0, ...boxes.get(el) });
       return el;
@@ -1095,11 +1117,10 @@ async function main() {
     [doc, win].forEach(listen);
     page.blur = () => {};
     if (visualViewport) { listen(visualViewport); win.visualViewport = visualViewport; }
+    env.rootEl.id = "cinatra-root";
     vm.runInNewContext(WIDGET_SRC, env.sandbox, { filename: "cinatra-widget.js" });
     await flush();
     const shadow = env.rootEl.shadowRoot;
-    const css = shadow.children[0].textContent;
-    rules = [...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{};]+)\{([^{}]*)\}/g)];
     const inShadow = (el) => way(el).includes(shadow);
     Object.defineProperty(doc, "activeElement", { get: () => (inShadow(focused()) ? env.rootEl : focused()) });
     Object.defineProperty(shadow, "activeElement", { get: () => (inShadow(focused()) ? focused() : null) });
@@ -1108,23 +1129,40 @@ async function main() {
       if (!shown(el)) check(`a person uses ${el ? el._className || el._tag : "an element"}, but it does not show`, false);
       return shown(el);
     };
-    const press = (el) => {
-      if (!usable(el)) return;
-      send(el, "pointerdown");
-      if (!send(el, "mousedown", { clientX: 0, clientY: 0 }).prevented) active = takesFocus(el) ? el : page;
+    const mouse = { pointerId: 7, pointerType: "mouse", clientX: 0, clientY: 0, button: 0, buttons: 0 };
+    let pressed = null;
+    const press = (el, events = ["pointerdown", "mousedown"]) => {
+      state.hover = el;
+      pressed = usable(el) ? el : null;
+      if (!pressed) return;
+      Object.assign(mouse, { clientX: 0, clientY: 0, buttons: 1 });
+      if (events.map((type) => send(el, type, mouse)).pop().prevented) return;
+      active = takesFocus(el) ? el : page;
+      state.ring = false;
     };
-    const release = (el) => { if (usable(el)) { send(el, "mouseup"); send(el, "click", { detail: 1 }); } };
+    // `x` and `y` count from the press; `over` is the element under the mouse.
+    const move = (x, y, over) => {
+      state.hover = over;
+      Object.assign(mouse, { clientX: x, clientY: y });
+      for (const type of ["pointermove", "mousemove"]) send(over, type, mouse);
+    };
+    // The release above `over`. The click goes to the nearest element around the press and the
+    // release. It does not come when the mouse is outside the window (`clicks` is false).
+    const release = (over, { events = ["pointerup", "mouseup"], clicks = true } = {}) => {
+      if (!pressed || !usable(over)) return;
+      mouse.buttons = 0;
+      task(() => {
+        for (const type of events) dispatch(over, type, mouse);
+        if (clicks) dispatch(way(pressed).find((el) => way(over).includes(el)), "click", { detail: 1 });
+      });
+    };
     const click = (el) => { press(el); release(el); };
     // The Tab key moves the focus to `el`. Enter then makes a click with `detail` 0.
-    const tabTo = (el) => { if (usable(el)) active = el; };
+    const tabTo = (el) => { if (usable(el)) { active = el; state.ring = true; } };
     const enter = (el) => { tabTo(el); if (focused() === el) send(el, "click", { detail: 0 }); };
     const escape = () => { for (const type of ["keydown", "keyup"]) send(focused(), type, { key: "Escape", code: "Escape" }); };
-    // Press on `el`, move by (dx, dy), release on `end`: the browser sends the click there.
-    const drag = (el, dx, dy, end) => {
-      press(el);
-      send(doc, "mousemove", { clientX: dx, clientY: dy });
-      release(end);
-    };
+    // Press on `el`, move by (dx, dy) to `end`, release there.
+    const drag = (el, dx, dy, end) => { press(el); move(dx, dy, end); release(end); };
     // The size of the browser window, and the space that its scrollbars take. The root element
     // gives the size without them, in a page without a doctype ("BackCompat") the body does. The
     // other one of the two is as high as the whole page.
@@ -1139,6 +1177,7 @@ async function main() {
     // A message of the assistant. Its frame is there from the first opening on.
     let seq = 0;
     const assistant = (type, fields) => {
+      if (!captured.iframeEl) { check("the assistant speaks, but the window has no frame", false); return; }
       const say = (data) => env.messageListeners.forEach((l) =>
         l({ origin: INSTANCE_ORIGIN, source: captured.iframeEl.contentWindow, data: { protocolVersion: 2, ...data } }));
       if (!seq) say({ type: "cinatra.embed.ready", nonce: "windowNonce0123456789abc", seq: 0 });
@@ -1151,28 +1190,80 @@ async function main() {
     };
     const { "cw-circle": button, "cw-widget": panel, "cw-close": close, "cw-resize": corner, "cw-a11y-live": status } = captured.byClass;
     const [input, link, control] = ["input", "a", "button"].map((tag) => page.appendChild(doc.createElement(tag)));
+    // The fallback button as the CMS prints it. Its sign takes the text colour, like the one of the round button.
+    const fallback = page.appendChild(doc.createElement("button"));
+    fallback.id = "cw-fallback-btn";
+    fallback.appendChild(doc.createElementNS("", "svg")).appendChild(doc.createElementNS("", "path")).setAttribute("fill", "currentColor");
     return {
-      send, shown, exposed, boxes, rings, focused, press, click, tabTo, enter, escape, drag, setWindow, assistant, assistantAsks,
-      page, input, link, control, button, panel, close, corner, status, css,
+      win, send, look, fades, shown, exposed, boxes, rings, focused, press, move, release, click, tabTo, enter, escape, drag, setWindow,
+      assistant, assistantAsks, assistantFrame: () => captured.iframeEl, point: (el) => { state.hover = el; }, css: styles.map((el) => el.textContent).join("\n"),
+      page, input, link, control, button, panel, close, corner, status, fallback,
     };
   };
+
+  {
+    // The resolver itself, on `.a > .b.c` in a shadow root. Each row: the style sheet, a property, its value on `.b`.
+    const node = (more) => ({ _tag: "div", attributes: {}, style: {}, parentNode: null, ...more });
+    const host = node({ id: "h" });
+    const shadow = node({ host });
+    const outer = node({ _className: "a", parentNode: shadow });
+    const inner = node({ _className: "b c", parentNode: outer });
+    const state = {};
+    const on = (css, page = "") => cascade(() => [{ css, shadow }, { css: page }], state);
+    const rows = [
+      [".b { display: flex; display: none }", "display", "none"],
+      [".b { display: none } .c { display: block }", "display", "block"],
+      [".a > .b { display: none } .b { display: block }", "display", "none"],
+      [".b { display: none !important } .a .b { display: block }", "display", "none"],
+      [".x .b, :host > .b { display: none } .a { display: none }", "display", "inline"],
+      [".b { display: none; all: initial }", "display", "inline"],
+      [":host { visibility: hidden }", "visibility", "hidden"],
+      [":host { visibility: hidden } .a { visibility: visible }", "visibility", "visible"],
+      [":host { --x: red } .b { color: var(--x, blue) }", "color", "red"],
+      [".b { color: var(--y, var(--z, blue)); background: var(--y) }", "color", "blue"],
+      [".b { background-color: red; background: none }", "background-color", "transparent"],
+      [".a { color: red } .b { background-color: currentColor }", "background-color", "red"],
+      ["@media (prefers-color-scheme: dark) { .b { color: red } } .b { color: blue }", "color", "blue"],
+      ["@media (prefers-color-scheme: dark) { .a .b { color: red } } .b { color: blue }", "color", "blue", "red"],
+      [".b:hover { color: red } .b { color: blue }", "color", "blue", "red"],
+    ];
+    const wrong = rows.filter(([css, property, plain, other = plain]) => [[{ dark: false, hover: null }, plain], [{ dark: true, hover: inner }, other]]
+      .some(([now, value]) => { Object.assign(state, now); return on(css).look(inner, property) !== value; })).map(([css]) => css);
+    if (on(":host { display: block }", "#h { display: none } .b { display: none }").look(host, "display") !== "none") wrong.push("the page over :host");
+    if (on("", ".b { display: none }").look(inner, "display") !== "inline") wrong.push("a sheet of the page stops at the shadow root");
+    for (const [css, slow] of [
+      ["transition: transform 1s", false], ["transition: none", false], ["transition: background 0s", false], ["transition: 1s", true],
+      ["transition: transform 1s, background .2s ease-in", true], ["transition-property: color; transition-delay: 1s", true],
+      ["animation: turn 1s linear", false], ["animation: 1s glow", true],
+    ]) {
+      const { fades } = on(`@keyframes turn { to { transform: none } } @keyframes glow { to { color: red } } .b { ${css} }`);
+      if (fades(inner, ["background-color", "color"]) !== slow) wrong.push(css);
+    }
+    for (const css of [".a + .b {}", ".b:is(.c) {}", ".b::before {}", "@media print { .b {} }", "@layer x { .b {} }", ".b { display: hide }", ".b { &:hover {} }", ".b {"]) {
+      try { on(css).look(inner, "display"); wrong.push(css); } catch (e) { if (!/^css-cascade: /.test(e.message)) throw e; }
+    }
+    check(`the resolver of the style sheets: order, weight, !important, parents, the host, var(), both modes, hover, fades; what it cannot read is an error${wrong.length ? `; wrong: ${wrong.join(" | ")}` : ""}`,
+      wrong.length === 0);
+  }
 
   // The three ways to open the window: the mouse, Enter, and a request of the assistant.
   const openings = [(w) => w.click(w.button), (w) => w.enter(w.button), (w) => w.assistantAsks()];
 
   {
     const runs = [];
-    for (const openIt of openings) {
-      const w = await startWindow();
-      const closed = () => w.exposed(w.button) && !w.shown(w.panel);
-      const before = closed();
-      openIt(w);
-      const opened = w.exposed(w.panel) && w.exposed(w.close) && !w.shown(w.button);
-      w.click(w.close);
-      runs.push(before && opened && closed());
+    for (const dark of [false, true]) {
+      for (const openIt of openings) {
+        const w = await startWindow({ dark });
+        const closed = () => w.exposed(w.button) && !w.shown(w.panel);
+        const before = closed();
+        openIt(w);
+        const opened = [w.close, w.corner, w.status, w.panel].every(w.exposed) && w.exposed(w.assistantFrame()) && !w.shown(w.button);
+        w.click(w.close);
+        runs.push(before && opened && closed());
+      }
     }
-    check("window: on opening the window shows and the round button does not, the close control turns this back; what shows is there for screen readers",
-      runs.join() === "true,true,true");
+    check("window: on opening the window shows with its header and its frame, and the round button does not; the close control turns this back; what shows is there for screen readers (light and dark)",
+      runs.length === 6 && runs.every(Boolean));
     const { rings, click, enter, button, close } = await startWindow();
     click(button);
     click(close);
@@ -1196,12 +1287,6 @@ async function main() {
     }
     check("window: a click without a press closes the window, also the click of a script, after each way to open it",
       runs.length === 9 && runs.every(Boolean));
-    // The release of this press goes into a frame, so the page gets no click for it.
-    const w = await startWindow();
-    w.click(w.button);
-    w.press(w.corner);
-    w.send(w.control, "click", { isTrusted: false, detail: 1 });
-    check("window: the click of a script closes the window also while a press on the window waits for its own click", !w.shown(w.panel));
   }
 
   {
@@ -1272,25 +1357,71 @@ async function main() {
   }
 
   {
-    // A press on the window that gets no click: its release goes into a frame, or it is one of the
-    // right button. The next press takes its mark back, also on a control that stops that press.
-    const runs = [];
-    for (const place of ["input", "control"]) {
-      const w = await startWindow();
-      w.control.addEventListener("pointerdown", (e) => e.stopPropagation());
-      w.click(w.button);
-      w.press(w.corner);
-      const open = w.shown(w.panel);
-      w.click(w[place]);
-      runs.push(open && !w.shown(w.panel));
+    // Every way in which a press can end, on the round button after a drag and on the corner of
+    // the window. The click of the release itself changes nothing. Whatever comes after it does.
+    const ends = [
+      ["the release on it", (w, el) => w.release(el)],
+      ["the release beside it", (w) => w.release(w.control)],
+      ["a release while the right button stays down", (w) => w.release(w.control, { events: ["mouseup"] })],
+      ["a release outside the browser window", (w) => w.release(w.page, { clicks: false })],
+      ["a cancelled pointer", (w, el) => w.send(el, "pointercancel")],
+      ["a lost capture of the pointer", (w, el) => w.send(el, "lostpointercapture")],
+      ["another window that takes the focus", (w) => w.send(w.win, "blur")],
+      ["an end that no event tells", () => {}],
+    ];
+    const nexts = [
+      ["a click", (w, el) => w.click(el)],
+      ["Enter", (w, el) => w.enter(el)],
+      ["a click without a press", (w, el) => w.send(el, "click", { detail: 1 })],
+      ["the click of a script (detail 0)", (w, el) => w.send(el, "click", { isTrusted: false, detail: 0 })],
+      ["the click of a script (detail 1)", (w, el) => w.send(el, "click", { isTrusted: false, detail: 1 })],
+    ];
+    for (const [name, pressOn, then, result] of [
+      ["drag: the round button does not open the window with the click that ends its drag; the next one opens it", "button", "button", true],
+      ["window: a press on the corner keeps the window open, also when its click goes to the page; the next one on the page closes it", "corner", "control", false],
+    ]) {
+      const wrong = [];
+      for (const [endName, end] of ends) {
+        for (const [nextName, next] of nexts) {
+          const w = await startWindow();
+          // This control of the page lets no element around it see its press.
+          for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "click"]) w.control.addEventListener(type, (e) => e.stopPropagation());
+          if (pressOn === "corner") w.click(w.button);
+          w.boxes.set(w.button, { left: 700, top: 500 });
+          w.boxes.set(w.panel, { width: 580, height: 460 });
+          w.press(w[pressOn]);
+          w.move(-100, -100, w[pressOn]);
+          end(w, w[pressOn]);
+          const still = w.shown(w.panel) === !result && w.button.style.left === (pressOn === "button" ? "600px" : undefined);
+          next(w, w[then]);
+          if (!still || w.shown(w.panel) !== result) wrong.push(`${nextName} after ${endName}`);
+        }
+      }
+      check(`${name}, whichever way the press ended (${ends.length} ways, ${nexts.length} kinds of click)${wrong.length ? `; wrong: ${wrong.join(", ")}` : ""}`,
+        wrong.length === 0);
     }
-    check("window: after a press on the window that gets no click, a click on the page closes the window, also on a control that stops its press",
-      runs.join() === "true,true");
+    // A control of the page whose script makes a click while the mouse goes up above it.
+    const scripted = [];
+    for (const [pressOn, target] of [["button", "button"], ["corner", "page"]]) {
+      const w = await startWindow();
+      if (pressOn === "corner") w.click(w.button);
+      w.control.addEventListener("mouseup", () => w.send(w[target], "click", { isTrusted: false, detail: 1 }));
+      w.drag(w[pressOn], -100, -100, w.control);
+      scripted.push(w.shown(w.panel));
+    }
+    check("window: the click of a script counts also during the release that ends a drag: on the round button it opens the window, on the page it closes it",
+      scripted.join() === "true,false");
+    // A page that cancels each pointerdown gets no mouse events, but the click.
+    const w = await startWindow();
+    w.click(w.button);
+    w.press(w.corner, ["pointerdown"]);
+    w.release(w.page, { events: ["pointerup"] });
+    check("window: a press on the corner keeps the window open also on a page that cancels the mouse events", w.shown(w.panel));
   }
 
   {
-    let css;
     const runs = [];
+    const looks = [];
     for (const openIt of openings) {
       const w = await startWindow();
       const region = () => (w.exposed(w.status)
@@ -1304,14 +1435,13 @@ async function main() {
         steps.push(region());
       }
       runs.push(steps);
-      css = w.css;
+      looks.push(w.status && ["position", "clip", "overflow", "width", "height"].map((property) => w.look(w.status, property)).join());
     }
     const each = (test) => runs.length === 3 && runs.every(test);
     check('status: in the open window, nothing takes the region away from screen readers (not on it, not on an element around it), and it has role="status" and aria-live="polite" before the first message',
       each((steps) => steps[0] === "status, polite: "));
-    const [, rule] = css.match(/\.cw-a11y-live \{([^}]*)\}/) || [];
     check("status: the style sheet takes the region out of sight, but not away from screen readers",
-      /clip: rect\(0 0 0 0\)/.test(rule) && !/display|visibility/.test(rule));
+      each((steps, i) => !steps.includes("hidden") && looks[i] === "absolute,rect(0 0 0 0),hidden,1px,1px"));
     check("status: a message sets its text and its politeness, assertive too, and the next polite message sets it back",
       each((steps) => steps.slice(1, 4).join("|") === "status, polite: The answer is ready.|status, assertive: The connection is lost.|status, polite: The connection is back."));
     check("status: a message with another politeness changes nothing", each((steps) => steps[4] === steps[3]));
@@ -1346,23 +1476,7 @@ async function main() {
   }
 
   {
-    // The click that ends the drag goes to the page here, so the round button does not see it.
-    const opened = [];
-    for (const use of ["click", "enter", "script"]) {
-      const w = await startWindow();
-      w.boxes.set(w.button, { left: 700, top: 500 });
-      w.drag(w.button, -5000, -5000, w.page);
-      const still = !w.shown(w.panel) && `${w.button.style.left} ${w.button.style.top}` === "0px 0px";
-      if (use === "script") w.send(w.button, "click", { isTrusted: false, detail: 1 });
-      else w[use](w.button);
-      opened.push(still && w.shown(w.panel));
-    }
-    check("drag: the round button stops at the left and the top edge; after a drag that ends beside it, the next click, Enter or the click of a script opens the window",
-      opened.join() === "true,true,true");
-  }
-
-  {
-    const { click, drag, setWindow, page, button, panel, corner, css } = await startWindow();
+    const { click, drag, setWindow, page, button, panel, corner, look } = await startWindow();
     click(button);
     for (const [mode, page_] of [["CSS1Compat", ""], ["BackCompat", ", in a page without a doctype too"]]) {
       setWindow(1000, 700, 15, mode);
@@ -1372,16 +1486,15 @@ async function main() {
       check(`size: a drag of the corner stops 48px below the window without its scrollbars (985 by 685px)${page_}`,
         smallest === "320px 460px" && panel.style.width === "937px" && panel.style.height === "637px");
     }
-    const [, width, height] = css.match(/\.cw-widget \{[^}]*max-width: ([^;]+); max-height: ([^;]+);/) || [];
     check("size: the style sheet limits the window by 100%, which leaves out the scrollbars, in width and in height",
-      width === "min(100% - 48px, 100vw - 48px)" && height === "min(100% - 48px, 100vh - 48px)");
+      look(panel, "max-width") === "min(100% - 48px, 100vw - 48px)" && look(panel, "max-height") === "min(100% - 48px, 100vh - 48px)");
   }
 
   {
     // A phone of 360 by 740px. Its keyboard takes the lower 300px, then the part that shows
     // moves down the page by 100px. The box stands where the script puts its lower edge.
     const seen = { width: 360, height: 740, offsetLeft: 0, offsetTop: 0, scale: 1 };
-    const { send, boxes, click, button, panel } = await startWindow(seen);
+    const { send, boxes, click, button, panel } = await startWindow({ visualViewport: seen });
     boxes.set(panel, { right: 336, get bottom() { return 740 - parseFloat(panel.style.bottom || "24"); } });
     click(button);
     const before = panel.style.bottom;
@@ -1397,22 +1510,17 @@ async function main() {
   }
 
   {
-    const { send, shown, click, drag, setWindow, button, panel, close } = await startWindow();
+    const { click, drag, setWindow, page, button, close } = await startWindow();
     const place = () => `${button.style.left} ${button.style.top}`;
-    const opened = [() => click(button), () => send(button, "click", { detail: 1 })].map((next) => {
-      drag(button, 200, 100, button);
-      const still = !shown(panel);
-      next();
-      const open = shown(panel);
-      click(close);
-      return still && open;
-    });
-    check("drag: the click that ends a drag of the round button does not open the window, the next click does, also one without a press",
-      opened.join() === "true,true");
+    drag(button, 200, 100, button);
+    click(button);
+    click(close);
     const kept = place();
     setWindow(150, 120);
-    check("drag: the round button keeps the place it was dragged to, and stays on the screen when the browser window gets smaller",
+    check("drag: the round button keeps the place it was dragged to, also after the window was open, and stays on the screen when the browser window gets smaller",
       kept === "200px 100px" && place() === "90px 60px");
+    drag(button, -5000, -5000, page);
+    check("drag: the round button stops at the left and the top edge", place() === "0px 0px");
     setWindow(1000, 700, 15);
     drag(button, 5000, 5000, button);
     const limit = place();
@@ -1428,65 +1536,46 @@ async function main() {
   }
 
   // -------------------------------------------------------------------------
-  // THE RULES OF A HOVER, with a theme in which each colour is different. For each control the
-  // check reads the ground and the ink from the rules with exactly its selector, in the style
-  // sheet that the running script makes and in the fallback style sheet, and puts in the values
-  // of the theme. Nothing is hovered or drawn: another rule for the same element is not seen.
-  // The dark rule of the script holds for the elements of the script only.
+  // THE COLOURS. The hover checks set a theme in which each colour is different, put the mouse on
+  // a control and read its ground and its sign with the resolver. Nothing is drawn.
   // -------------------------------------------------------------------------
-  // The rules outside the dark block of a style sheet, and the ones inside it. The block has to be
-  // the last thing in the sheet: a rule after it counts as outside, and wins over the dark one.
-  const twoParts = (css) => {
-    const text = css.replace(/\/\*[\s\S]*?\*\//g, "");
-    const [, light, dark] = text.match(/^([\s\S]*)@media \(prefers-color-scheme: dark\) \{((?:[^{}]*\{[^{}]*\})*)\s*\}\s*$/) || ["", text, ""];
-    return [light, dark];
-  };
   {
     // The literal fallbacks in the light rules of the script: where each one may stand.
-    const [light] = twoParts((await startWindow()).css);
-    const wrong = [];
-    for (const [, selectors, body] of light.matchAll(/([^{};]+)\{([^{}]*)\}/g)) {
-      const inFocus = selectors.split(",").every((s) => /:focus(?:-visible)?$/.test(s.trim()));
-      const allowed = inFocus ? /var\(--cinatra-widget-ring(?:-halo|-halo-header)?, #[0-9a-f]{6}\)/g
-        : selectors.trim() === ".cw-panel" ? /var\(--cinatra-widget-edge, #[0-9a-f]{6}\)/g : null;
-      if (/#[0-9a-f]{3,8}\b/i.test(allowed ? body.replace(allowed, "") : body)) wrong.push(selectors.trim());
-    }
+    const light = readSheet((await startWindow()).css).rules.filter((rule) => rule.dark !== true);
+    const wrong = light.filter(({ selector, declarations }) => {
+      const role = /:focus(-visible)?$/.test(selector) ? "ring(?:-halo|-halo-header)?" : selector === ".cw-panel" ? "edge" : "-";
+      return declarations.some(({ value }) => /#[0-9a-f]{3,8}\b/i.test(value.replace(new RegExp(`var\\(--cinatra-widget-${role}, #[0-9a-f]{6}\\)`, "g"), "")));
+    });
     check("colour: in the light rules of the script a hex colour is the fallback of the ring in a focus rule, or of the edge of the window",
-      wrong.length === 0 && /#[0-9a-f]{6}/.test(light));
+      wrong.length === 0 && light.some(({ declarations }) => declarations.some(({ value }) => /#[0-9a-f]{6}/.test(value))));
   }
   {
     const THEME = {
       "hover": "#1f3a5f", "hover-foreground": "#ffffff", "hover-header": "#e7e7e7", "foreground": "#0a0a0a",
       "dark-hover": "#c9d8e6", "dark-hover-foreground": "#0b0b0b", "dark-hover-header": "#2f2f2f", "dark-foreground": "#fafafa",
     };
-    const rulesOf = (css) => Object.fromEntries([...css.matchAll(/([^{};]+)\{([^{}]*)\}/g)].map(([, selector, body]) =>
-      [selector.trim(), Object.fromEntries(body.split(";").map((d) => d.trim().split(": ")).filter((d) => d.length === 2))]));
-    const [script, fallback] = [(await startWindow()).css, FALLBACK_CSS].map((css) => twoParts(css).map(rulesOf));
-    // A fade of one of the two colours, or of both, can bring the sign and its ground to one colour.
-    const fades = (sheets, control) => sheets.some((rules) => Object.entries(rules).some(([selector, own]) =>
-      selector.split(",").some((one) => one.trim().replace(/:[a-z-]+$/, "") === control) &&
-        Object.entries(own).some(([name, value]) => /^(transition|animation)/.test(name) && value !== "none")));
-    check("hover: the ground and the sign of the round button and of the fallback button change at once, without a fade",
-      !!script[0][".cw-circle"] && !!fallback[0]["#cw-fallback-btn"] && !fades(script, ".cw-circle") && !fades(fallback, "#cw-fallback-btn"));
-    for (const mode of ["light", "dark"]) {
-      const hovered = ([light, dark], control, roles) => {
-        const own = [light, ...(mode === "dark" ? [dark] : [])]
-          .reduce((all, rules) => ({ ...all, ...rules[control], ...rules[control + ":hover"] }), {});
-        const value = (text) => {
-          const [, role, instead] = text.match(/^var\(--cinatra-widget-([a-z-]+)(?:, (.*))?\)$/);
-          const set = roles["--cinatra-widget-" + role];
-          return set ? value(set) : THEME[role] || instead;
-        };
-        return `${value(own["background-color"])} ${value(own.color)}`;
-      };
-      const inScript = mode === "dark" ? script[1][".cw-circle, .cw-widget"] : {};
-      const [ground, ink, header, text] = ["hover", "hover-foreground", "hover-header", "foreground"]
-        .map((role) => THEME[(mode === "dark" ? "dark-" : "") + role]);
-      check(`hover: the hover rules of the round button and the fallback button name the two hover colours of the theme (${mode})`,
-        hovered(script, ".cw-circle", inScript) === `${ground} ${ink}` && hovered(fallback, "#cw-fallback-btn", {}) === `${ground} ${ink}`);
-      check(`hover: the rules of the close control name the header hover and the text colour of the theme (${mode})`,
-        hovered(script, ".cw-close", inScript) === `${header} ${text}`);
+    const theme = `#cinatra-root,#cw-fallback-btn,#cw-fallback-error{${Object.entries(THEME).map(([role, value]) => `--cinatra-widget-${role}:${value}`).join(";")}}`;
+    const signOf = (el) => el.children[0].children[0];
+    const atOnce = [];
+    for (const dark of [false, true]) {
+      const w = await startWindow({ dark, theme });
+      const mode = dark ? "dark" : "light";
+      const [ground, ink, header, text] = ["hover", "hover-foreground", "hover-header", "foreground"].map((role) => THEME[(dark ? "dark-" : "") + role]);
+      const hovered = (el, paint) => { w.point(el); return `${w.look(el, "background-color")} ${w.look(signOf(el), paint)}`; };
+      check(`hover: the round button and the fallback button take the two hover colours of the theme, on the ground and on the sign (${mode})`,
+        [w.button, w.fallback].every((el) => hovered(el, "fill") === `${ground} ${ink}`));
+      // On the way to the control and on the way back.
+      for (const el of [w.button, w.fallback]) {
+        for (const at of [el, w.page]) {
+          w.point(at);
+          atOnce.push(!w.fades(el, ["background-color"]) && [el, el.children[0], signOf(el)].every((part) => !w.fades(part, ["color", "fill"])));
+        }
+      }
+      w.click(w.button);
+      check(`hover: the close control takes the header hover and the text colour of the theme (${mode})`, hovered(w.close, "stroke") === `${header} ${text}`);
     }
+    check("hover: the ground and the sign of the round button and of the fallback button change at once, without a fade",
+      atOnce.length === 8 && atOnce.every(Boolean));
   }
 
   console.log(failures === 0 ? "\nALL PASS" : `\n${failures} FAILURE(S)`);
