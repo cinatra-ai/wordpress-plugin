@@ -1373,7 +1373,7 @@ async function main() {
       runs.push(steps);
     }
     const each = (test) => runs.length === 3 && runs.every(test);
-    check('status: in the open window, nothing takes the region away from screen readers (not on it, not on an element around it), and it has role="status" and aria-live="polite" before the first message',
+    check('status: in the open window, no attribute and no style of the script takes the region away from screen readers (not on it, not on an element around it), and it has role="status" and aria-live="polite" before the first message',
       each((steps) => steps[0] === "status, polite: "));
     check("status: a message sets its text and its politeness, assertive too, and the next polite message sets it back",
       each((steps) => steps.slice(1, 4).join("|") === "status, polite: The answer is ready.|status, assertive: The connection is lost.|status, polite: The connection is back."));
