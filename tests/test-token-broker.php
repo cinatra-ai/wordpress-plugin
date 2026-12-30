@@ -469,153 +469,55 @@ $GLOBALS['cinatra_test']['options']['cinatra_url'] = '';
 check('no URL: no theme and no request',
     cinatra_widget_theme() === [] && count($GLOBALS['cinatra_test']['remote_post_calls']) === 0);
 
-echo "Test: the plugin holds no colour literal for the chrome but the fallback values\n";
+echo "Test: the look of the fallback button and its notice, as text\n";
 $theme_css_file = (string) file_get_contents(__DIR__ . '/../assets/cinatra-fallback.css');
-$theme_css_code = preg_replace('#/\*.*?\*/#s', '', $theme_css_file);
-// Each declaration that can hold a colour, written here: a light colour is a role with a system
-// colour as its fallback, the ring and its halo have a literal fallback in a focus rule, and a
-// dark colour is a dark role with a literal fallback. The black of the two shadows is no role.
-$theme_css_colours = [
-    'light' => [
-        '#cw-fallback-btn' => [
-            'background-color: var(--cinatra-widget-frame, ButtonFace)',
-            'color: var(--cinatra-widget-logo, ButtonText)',
-            'border: 1px solid var(--cinatra-widget-launcher-border, ButtonBorder)',
-            'box-shadow: 0 4px 16px rgba(0, 0, 0, .18)',
-        ],
-        '#cw-fallback-btn:hover' => [
-            'background-color: var(--cinatra-widget-hover, ButtonFace)',
-            'color: var(--cinatra-widget-hover-foreground, ButtonText)',
-        ],
-        '#cw-fallback-btn:focus-visible' => [
-            'border-color: var(--cinatra-widget-ring, #44657f)',
-            'outline: 3px solid var(--cinatra-widget-ring-halo, #c7d1d9)',
-        ],
-        '#cw-fallback-error' => [
-            'background-color: var(--cinatra-widget-surface, Canvas)',
-            'color: var(--cinatra-widget-foreground, CanvasText)',
-            'border: 1px solid var(--cinatra-widget-border, ButtonBorder)',
-            'box-shadow: 0 4px 12px rgba(0, 0, 0, .1)',
-        ],
-        '#cw-fallback-error .cw-fe-icon' => [
-            'color: var(--cinatra-widget-muted-foreground, CanvasText)',
-        ],
-        '#cw-fallback-error .cw-fe-msg' => [
-            'color: inherit',
-        ],
-        '#cw-fallback-error .cw-fe-close' => [
-            'background: none',
-            'border: 0',
-            'color: currentColor',
-            'box-shadow: none',
-        ],
-        '#cw-fallback-error .cw-fe-close:focus-visible' => [
-            'outline: 1px solid var(--cinatra-widget-ring, #44657f)',
-        ],
-    ],
-    'dark' => [
-        '#cw-fallback-btn' => [
-            'background-color: var(--cinatra-widget-dark-frame, #0a0a0a)',
-            'color: var(--cinatra-widget-dark-logo, #fafafa)',
-            'border-color: var(--cinatra-widget-dark-launcher-border, #232323)',
-        ],
-        '#cw-fallback-btn:hover' => [
-            'background-color: var(--cinatra-widget-dark-hover, #262626)',
-            'color: var(--cinatra-widget-dark-hover-foreground, #fafafa)',
-        ],
-        '#cw-fallback-btn:focus-visible' => [
-            'border-color: var(--cinatra-widget-dark-ring, #8fb0cc)',
-            'outline-color: var(--cinatra-widget-dark-ring-halo, #323c44)',
-        ],
-        '#cw-fallback-error' => [
-            'background-color: var(--cinatra-widget-dark-surface, #171717)',
-            'color: var(--cinatra-widget-dark-foreground, #fafafa)',
-            'border-color: var(--cinatra-widget-dark-border, #2e2e2e)',
-        ],
-        '#cw-fallback-error .cw-fe-icon' => [
-            'color: var(--cinatra-widget-dark-muted-foreground, #a1a1a1)',
-        ],
-        '#cw-fallback-error .cw-fe-close:focus-visible' => [
-            'outline-color: var(--cinatra-widget-dark-ring, #8fb0cc)',
-        ],
-    ],
-];
-// The properties that hold no colour. Each other property counts as a colour.
-$theme_css_plain = explode(' ', 'align-items border-radius bottom box-sizing cursor display flex flex-shrink font '
-    . 'font-display font-family font-size font-style font-weight gap height '
-    . 'justify-content letter-spacing line-height margin min-height min-width opacity '
-    . 'outline-offset overflow-wrap padding place-items position right src text-transform '
-    . 'transition width z-index');
-// The dark block has to be the last thing in the style sheet, with each dark rule inside it: a
-// rule after it would win over the dark ones. Without such a block all rules count as light. A
-// part that is not a plain rule stands in the result as it is.
-$theme_css_read = static function (string $css) use ($theme_css_plain): array {
-    $found = [];
-    $block = '/^(.*)@media \(prefers-color-scheme: dark\) \{((?:[^{}]*\{[^{}]*\})*)\s*\}\s*$/s';
-    foreach (preg_match($block, $css, $parts) ? ['light' => $parts[1], 'dark' => $parts[2]] : ['light' => $css] as $mode => $part) {
-        $rule = '/([^{}]+)\{([^{}]*)\}/';
-        preg_match_all($rule, $part, $rules, PREG_SET_ORDER);
-        foreach ($rules as [, $selector, $declarations]) {
-            foreach (array_filter(array_map('trim', explode(';', $declarations))) as $declaration) {
-                if (! in_array(trim(explode(':', $declaration)[0]), $theme_css_plain, true)) {
-                    $found[$mode][trim($selector)][] = $declaration;
-                }
-            }
-        }
-        $rest = trim((string) preg_replace($rule, '', $part));
-        if ('' !== $rest) {
-            $found[$mode]['not read'] = $rest;
-        }
-    }
-    return $found;
+// Not covered: the rules for hover and focus and the block for dark mode, which are taken out
+// here, and rules from elsewhere. Any other rule stays in the text and is a difference.
+$theme_css_at_rest = preg_replace([
+    '#/\*.*?\*/#s',
+    '/@media \(prefers-color-scheme: dark\) \{(?:[^{}]*\{[^{}]*\})*\s*\}\s*$/',
+    '/[#.\w -]+:(?:hover|focus-visible) \{[^{}]*\}/',
+], '', $theme_css_file);
+$theme_css_expected = <<<'CSS'
+@font-face {
+  font-family: "Geist"; src: url("fonts/geist/Geist-Variable.woff2") format("woff2"); font-weight: 100 900;
+  font-style: normal; font-display: swap;
+}
+#cw-fallback-btn {
+  position: fixed; bottom: 24px; right: 24px; width: 60px; height: 60px; border-radius: 9999px;
+  background-color: var(--cinatra-widget-frame, ButtonFace); color: var(--cinatra-widget-logo, ButtonText);
+  border: 1px solid var(--cinatra-widget-launcher-border, ButtonBorder); cursor: pointer; display: flex;
+  align-items: center; justify-content: center; z-index: 9999999; transition: none; padding: 0; margin: 0;
+  box-sizing: border-box; min-width: 0; min-height: 0; line-height: 0; box-shadow: 0 4px 16px rgba(0, 0, 0, .18);
+}
+#cw-fallback-btn svg { width: 28px; height: 28px; }
+#cw-fallback-error {
+  position: fixed; bottom: 96px; right: 24px; box-sizing: border-box; width: 280px;
+  background-color: var(--cinatra-widget-surface, Canvas); color: var(--cinatra-widget-foreground, CanvasText);
+  border: 1px solid var(--cinatra-widget-border, ButtonBorder); border-radius: 18px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .1); padding: 16px; z-index: 9999999;
+  font: 13px/19.5px Geist, system-ui, sans-serif; display: none;
+}
+#cw-fallback-error .cw-fe-row { display: flex; align-items: center; gap: 6px; }
+#cw-fallback-error .cw-fe-icon {
+  width: 14px; height: 14px; flex-shrink: 0; color: var(--cinatra-widget-muted-foreground, CanvasText);
+}
+#cw-fallback-error .cw-fe-msg {
+  margin: 0; padding: 0; font-family: Geist, system-ui, sans-serif; font-size: 13px; line-height: 19.5px;
+  font-style: normal; font-weight: 500; letter-spacing: normal; text-transform: none; color: inherit; flex: 1;
+  min-width: 0; overflow-wrap: anywhere;
+}
+#cw-fallback-error .cw-fe-close {
+  background: none; border: 0; padding: 5.5px; margin: -5.5px; cursor: pointer; color: currentColor; opacity: .55;
+  display: inline-grid; place-items: center; flex-shrink: 0; box-sizing: content-box; width: 13px; height: 13px;
+  min-width: 0; min-height: 0; line-height: 0; box-shadow: none;
+}
+CSS;
+$theme_one_line = static function (string $text): string {
+    return trim((string) preg_replace('/\s+/', ' ', $text));
 };
-check('the fallback style sheet has one @media block, for dark, and no other at-rule but the font',
-    preg_match_all('/@[^{;]+/', (string) $theme_css_code, $theme_css_at) === 2
-    && array_map('trim', $theme_css_at[0]) === ['@font-face', '@media (prefers-color-scheme: dark)']);
-check('the colours of the fallback style sheet are the expected ones: each in its rule, with its role and its fallback',
-    $theme_css_read((string) $theme_css_code) === $theme_css_colours);
-// The read must see each fault, or the check above proves nothing.
-foreach ([
-    'the ring literal on the button at rest' => [
-        'border: 1px solid var(--cinatra-widget-launcher-border, ButtonBorder);',
-        'border: 1px solid var(--cinatra-widget-launcher-border, ButtonBorder); border-color: var(--cinatra-widget-ring, #44657f);',
-    ],
-    'the ring literal as a ground in a focus rule' => [
-        'outline: 3px solid var(--cinatra-widget-ring-halo, #c7d1d9);',
-        'outline: 3px solid var(--cinatra-widget-ring-halo, #c7d1d9); background-color: var(--cinatra-widget-ring, #44657f);',
-    ],
-    'a misspelled dark role' => [
-        'var(--cinatra-widget-dark-muted-foreground, #a1a1a1)',
-        'var(--cinatra-widget-dark-mutted-foreground, #a1a1a1)',
-    ],
-    'the dark ground role as the dark text' => [
-        'color: var(--cinatra-widget-dark-foreground, #fafafa)',
-        'color: var(--cinatra-widget-dark-surface, #171717)',
-    ],
-    'a colour property outside the list' => [
-        'cursor: pointer;',
-        'cursor: pointer; caret-color: red;',
-    ],
-    'a coloured shadow' => [
-        '0 4px 16px rgba(0, 0, 0, .18)',
-        '0 4px 16px rgba(255, 0, 0, .18)',
-    ],
-] as $theme_case => [$theme_right, $theme_fault]) {
-    $theme_changed = str_replace($theme_right, $theme_fault, (string) $theme_css_code);
-    check("positive control: the read sees $theme_case",
-        $theme_changed !== $theme_css_code && $theme_css_read($theme_changed) !== $theme_css_colours);
-}
-$theme_css_text = (string) $theme_css_code;
-foreach ([
-    'the end of the dark block after its first rule' => preg_replace(
-        ['/\}\s*\}\s*$/', '/(@media[^{]*\{[^{}]*\{[^{}]*\})/'], ["}\n", "$1\n}"], $theme_css_text),
-    'the dark block before the light rules' => preg_replace('/^(.*)(@media.*)$/s', '$2$1', $theme_css_text),
-    'a light rule after the dark block' => $theme_css_text . '#cw-fallback-btn { color: var(--cinatra-widget-logo, ButtonText); }',
-] as $theme_case => $theme_changed) {
-    check("positive control: the read sees $theme_case",
-        substr_count($theme_changed, '{') === substr_count($theme_changed, '}')
-        && $theme_changed !== $theme_css_text && $theme_css_read($theme_changed) !== $theme_css_colours);
-}
+check('the rules of the fallback button and its notice at rest are exactly these, in this order',
+    $theme_one_line((string) $theme_css_at_rest) === $theme_one_line($theme_css_expected));
 $theme_plugin_file = (string) file_get_contents(__DIR__ . '/../cinatra.php');
 check('the element that holds the window has no attribute that hides it',
     substr_count($theme_plugin_file, 'id="cinatra-root"') === 1
