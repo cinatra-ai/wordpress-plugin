@@ -90,7 +90,8 @@ function makeEnv(fetchImpl, sharedRoot, captured, configOverrides, windowOverrid
       style: {},
       dataset: {},
       shadowRoot: null,
-      classList: { add() {}, remove() {}, contains() { return false; } },
+      // Only `add`: any other use of the list is an error here.
+      get classList() { return { add: (name) => { this.className = [this._className, name].filter(Boolean).join(" "); } }; },
       attributes: {},
       children: [],
       parentNode: null,
@@ -1173,8 +1174,23 @@ async function main() {
     };
     const { "cw-circle": button, "cw-widget": panel, "cw-close": close, "cw-resize": corner, "cw-a11y-live": status } = captured.byClass;
     const [input, link, control] = ["input", "a", "button"].map((tag) => page.appendChild(doc.createElement(tag)));
+    // An element as text: its tag, all that the script gave it, and its children. That is each
+    // property that an untouched element does not have (its class, its text, `type`), each
+    // attribute, each `data-` value and each inline style that is not empty. The shapes of the
+    // drawings (`d` of a path) and the address of the frame (`src`) are left out.
+    const markup = (el) => {
+      const names = { _className: "class", _textContent: "text" };
+      const given = [
+        ...Object.entries(el).filter(([name]) => !(name in link)).map(([name, value]) => [names[name] || name, value]),
+        ...Object.entries(el.attributes).filter(([name]) => !["path d", "iframe src"].includes(`${el._tag} ${name}`)),
+        ...Object.entries(el.dataset).map(([name, value]) => [`data-${name}`, value]),
+      ];
+      const style = Object.entries(el.style).filter(([, value]) => value !== "").map(([name, value]) => `${name}: ${value}`).join("; ");
+      if (style) given.push(["style", style]);
+      return `<${el._tag}${given.map(([name, value]) => ` ${name}="${value}"`).join("")}>${el.children.map(markup).join("")}</${el._tag}>`;
+    };
     return {
-      win, send, shown, exposed, boxes, rings, focused, press, move, release, click, tabTo, enter, escape, drag, setWindow,
+      win, send, shown, exposed, markup, boxes, rings, focused, press, move, release, click, tabTo, enter, escape, drag, setWindow,
       assistant, assistantAsks, assistantFrame: () => captured.iframeEl, css: shadow.children.filter((el) => el._tag === "style").map((el) => el.textContent).join(""),
       page, input, link, control, button, panel, close, corner, status,
     };
@@ -1202,6 +1218,10 @@ async function main() {
     enter(button);
     enter(close);
     check("window: the script asks for the focus ring after a key and not after the mouse", rings.join() === "false,false,true,true");
+    const asked = await startWindow();
+    asked.assistantAsks(); // its frame is there after a first opening with the mouse
+    check("window: a focus request of the assistant leaves the ring to the browser: the script passes no focusVisible",
+      asked.rings.length === 3 && asked.rings[2] === undefined);
   }
 
   {
@@ -1360,23 +1380,26 @@ async function main() {
     const runs = [];
     for (const openIt of openings) {
       const w = await startWindow();
-      const region = () => (w.exposed(w.status)
-        ? `${w.status.getAttribute("role")}, ${w.status.getAttribute("aria-live")}: ${w.status.textContent || ""}` : "hidden");
+      const region = () => (w.exposed(w.status) ? w.markup(w.status) : "hidden");
+      const others = () => w.markup(w.panel).replace(w.markup(w.status), "");
       openIt(w);
       const steps = [region()];
+      const before = others();
       for (const [liveRegion, politeness] of [
         ["The answer is ready.", "polite"], ["The connection is lost.", "assertive"], ["The connection is back.", "polite"], ["Not for this region.", "off"],
       ]) {
         w.assistant("a11y", { liveRegion, politeness });
-        steps.push(region());
+        steps.push(others() === before ? region() : "something else changed");
       }
       runs.push(steps);
     }
     const each = (test) => runs.length === 3 && runs.every(test);
+    const live = (politeness, text) => `<div class="cw-a11y-live"${text ? ` text="${text}"` : ""} role="status" aria-live="${politeness}"></div>`;
     check('status: in the open window, no attribute and no style of the script takes the region away from screen readers (not on it, not on an element around it), and it has role="status" and aria-live="polite" before the first message',
-      each((steps) => steps[0] === "status, polite: "));
-    check("status: a message sets its text and its politeness, assertive too, and the next polite message sets it back",
-      each((steps) => steps.slice(1, 4).join("|") === "status, polite: The answer is ready.|status, assertive: The connection is lost.|status, polite: The connection is back."));
+      each((steps) => steps[0] === live("polite")));
+    check("status: a message sets its text and its politeness, assertive too, and changes nothing else in the window; the next polite message sets it back",
+      each((steps) => steps.slice(1, 4).join() ===
+        [live("polite", "The answer is ready."), live("assertive", "The connection is lost."), live("polite", "The connection is back.")].join()));
     check("status: a message with another politeness changes nothing", each((steps) => steps[4] === steps[3]));
   }
 
@@ -1472,7 +1495,7 @@ async function main() {
   // here, and rules from elsewhere. Any other rule stays in the text and is a difference.
   // -------------------------------------------------------------------------
   {
-    const { css, click, button, panel } = await startWindow();
+    const { css } = await startWindow();
     const oneLine = (text) => text.replace(/\s+/g, " ").trim();
     const atRest = css.replace(/\/\*[\s\S]*?\*\//g, "")
       .replace(/@media \(prefers-color-scheme: dark\) \{(?:[^{}]*\{[^{}]*\})*\s*\}\s*$/, "")
@@ -1521,16 +1544,14 @@ async function main() {
         white-space: nowrap; border: 0;
       }
     `));
-    click(button);
-    // The shapes of the drawings (`d`) and the address of the frame are left out.
-    const markup = (el) => {
-      const attributes = { ...(el._className && { class: el._className }), ...el.attributes };
-      for (const name of ["hidden", "inert", "ariaHidden"]) if (el[name]) attributes[name] = el[name];
-      const text = Object.entries(attributes).filter(([name]) => !["d", "src"].includes(name)).map(([name, value]) => ` ${name}="${value}"`);
-      return `<${el._tag}${text.join("")}>${el.children.map(markup).join("")}</${el._tag}>`;
-    };
-    check("look: the open window has exactly these elements with these attributes, in this order", markup(panel) === [
-      '<div class="cw-widget">',
+    const windows = [];
+    for (const openIt of openings) {
+      const w = await startWindow();
+      openIt(w);
+      windows.push(w.markup(w.panel));
+    }
+    const expected = [
+      '<div class="cw-widget" style="display: block; width: 580px; height: 460px">',
       '<div class="cw-resize"></div>',
       '<div class="cw-panel">',
       '<div class="cw-panel-header">',
@@ -1539,7 +1560,7 @@ async function main() {
       '<svg width="55.5" height="14" viewBox="-5.9 -79 357.6 90.2" fill="none" class="cw-wordmark" role="img" aria-label="Cinatra">',
       '<path fill="currentColor" fill-rule="evenodd"></path></svg>',
       '</div>',
-      '<button class="cw-close" aria-label="Close">',
+      '<button class="cw-close" type="button" aria-label="Close">',
       '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true" focusable="false">',
       '<path></path><path></path></svg>',
       '</button>',
@@ -1550,7 +1571,9 @@ async function main() {
       '</div>',
       '</div>',
       '</div>',
-    ].join(""));
+    ].join("");
+    check("look: the open window has exactly these elements, with these attributes, properties, texts and inline styles, in this order, whichever way it opens",
+      windows.length === 3 && windows.every((text) => text === expected));
   }
 
   console.log(failures === 0 ? "\nALL PASS" : `\n${failures} FAILURE(S)`);

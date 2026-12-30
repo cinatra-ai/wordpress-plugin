@@ -518,6 +518,13 @@ $theme_one_line = static function (string $text): string {
 };
 check('the rules of the fallback button and its notice at rest are exactly these, in this order',
     $theme_one_line((string) $theme_css_at_rest) === $theme_one_line($theme_css_expected));
+// The next two look at the text of the whole style sheet, with hover, focus and dark mode.
+$theme_css_code = (string) preg_replace('#/\*.*?\*/#s', '', $theme_css_file);
+check('the fallback style sheet has no hex colour but the fallback of the ring, of its halo and of the dark colours',
+    preg_match('/#[0-9a-fA-F]{3,8}\b/', (string) preg_replace(
+        '/var\(--cinatra-widget-(?:ring|ring-halo|dark-[a-z-]+), #[0-9a-f]{6}\)/', '', $theme_css_code)) === 0);
+check('the fallback style sheet reads the widget theme with a system colour fallback, in nine places',
+    preg_match_all('/var\(--cinatra-widget-[a-z-]+, [A-Za-z]+\)/', $theme_css_code) === 9);
 $theme_plugin_file = (string) file_get_contents(__DIR__ . '/../cinatra.php');
 check('the element that holds the window has no attribute that hides it',
     substr_count($theme_plugin_file, 'id="cinatra-root"') === 1
