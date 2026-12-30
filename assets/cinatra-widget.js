@@ -1810,7 +1810,12 @@
     return false;
   }
   var pressedOnWidget = false;
-  document.addEventListener('pointerdown', function(e) { pressedOnWidget = isOnWidget(e); }, true);
+  document.addEventListener('pointerdown', function(e) {
+    pressedOnWidget = isOnWidget(e);
+    // A page can cancel this event, and then no mousedown comes for the press. A finger
+    // that comes down during a drag with the mouse is not the press of that drag.
+    if (!circleDragging || e.pointerType !== 'touch') circleDragMoved = false;
+  }, true);
 
   document.addEventListener('click', function(e) {
     if (!isOpen || isOnWidget(e) || (pressedOnWidget && endsPress(e))) return;
@@ -1861,7 +1866,8 @@
     setWidgetSize();
   });
 
-  document.addEventListener('mouseup', function() {
+  document.addEventListener('mouseup', function(e) {
+    if (e.buttons & 1) return; // another button went up, the main button still drags
     if (circleDragging) {
       circleDragging = false;
       circle.style.cursor = '';
