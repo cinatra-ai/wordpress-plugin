@@ -150,7 +150,6 @@ function makeEnv(sink, opts) {
     createElementNS() { return makeStubEl(false, "svg"); },
     querySelector() { return null; },
     addEventListener() {},
-    documentElement: { clientWidth: 1280, clientHeight: 800 },
     head: makeStubEl(), body: makeStubEl(), readyState: "complete",
   };
 

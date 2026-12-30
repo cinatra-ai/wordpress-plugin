@@ -1064,7 +1064,7 @@ async function main() {
     page.parentNode = doc.body;
     const { "cw-circle": button, "cw-widget": panel, "cw-close": close, "cw-resize": corner } = captured.byClass;
     return {
-      win, doc, page, button, panel, close, corner, boxes, focus, send, press, move, release,
+      page, button, panel, close, corner, boxes, focus, send, press, move, release,
       click: (el) => { press(el); release(el); },
       enter: (el) => send(el, "click", { detail: 0 }),
       drag: (el, x, y, end) => { press(el); move(end, x, y); release(end, end === el ? el : page); },
@@ -1172,6 +1172,20 @@ async function main() {
     w.releaseWithRight(w.corner, w.corner);
     w.move(w.corner, -90, -90);
     check("drag: the same for the corner of the window", during === "620px 630px" && size() === during);
+  }
+
+  {
+    const w = await startWindow();
+    const size = () => `${w.panel.style.width} ${w.panel.style.height}`;
+    w.click(w.button);
+    w.boxes.set(w.panel, { width: 580, height: 600 });
+    w.send(w.corner, "pointerdown mousedown", { button: 2, buttons: 2 });
+    w.send(w.corner, "pointermove mousemove", { buttons: 2, clientX: -10, clientY: -10 });
+    const during = size();
+    w.send(w.corner, "pointerup mouseup", { button: 2, clientX: -10, clientY: -10 });
+    w.send(w.corner, "pointermove mousemove", { clientX: -90, clientY: -90 });
+    check("drag: a drag of the corner begun with the right button ends when that button goes up",
+      during === "590px 610px" && size() === during);
   }
 
   {
