@@ -344,6 +344,43 @@ check('the rule holds exactly the eleven roles',
     preg_match('/^#cinatra-root,#cw-fallback-btn,#cw-fallback-error\{(?:--cinatra-widget-[a-z-]+:#[0-9a-f]{6};?){11}\}$/', $theme_inline[0]) === 1);
 check('the enqueue made no second request', count($GLOBALS['cinatra_test']['remote_post_calls']) === 1);
 
+echo "Test: the dark colours and the optional colours of the theme (format 2)\n";
+$theme_all = array_merge($theme_roles, ['--cinatra-widget-ring', '--cinatra-widget-ring-halo', '--cinatra-widget-edge',
+    '--cinatra-widget-ring-halo-header', '--cinatra-widget-hover-header']);
+// The declarations of these names, each with a value of its own.
+$theme_list = static function (array $names, int $first): string {
+    foreach ($names as $i => $name) {
+        $names[$i] = $name . ':#' . dechex($first + $i);
+    }
+    return implode(';', $names);
+};
+$theme_dark = static function (array $names): array {
+    return str_replace('--cinatra-widget-', '--cinatra-widget-dark-', $names);
+};
+$theme_body = static function (array $names) use ($theme_list): string {
+    return "/* cinatra-widget-theme format=2 pack=neutral mode=light,dark */\n:root{" . $theme_list($names, 0x101010)
+        . "}\n@media (prefers-color-scheme: dark){:root{" . $theme_list($names, 0x202020) . "}}\n";
+};
+$theme_host = '#cinatra-root,#cw-fallback-btn,#cw-fallback-error{';
+foreach ([
+    'all sixteen colours'                 => $theme_all,
+    'only the eleven that must be there'  => $theme_roles,
+] as $label => $names) {
+    reset_fixture();
+    $GLOBALS['cinatra_test']['remote_post'] = ['response' => ['code' => 200], 'body' => $theme_body($names)];
+    cinatra_enqueue_widget();
+    check("an instance that sends $label: the page has each one, light and dark, under its own name",
+        ($GLOBALS['cinatra_test']['inline_styles']['cinatra-fallback'] ?? [])
+        === [$theme_host . $theme_list($names, 0x101010) . ';' . $theme_list($theme_dark($names), 0x202020) . '}']);
+}
+$theme_surface = '--cinatra-widget-surface:#202020;';
+$theme_bad_dark = [];
+foreach (['--cinatra-widget-surface:red</style>;', $theme_surface . $theme_surface, ''] as $bad) {
+    $theme_bad_dark[] = cinatra_parse_widget_theme(str_replace($theme_surface, $bad, $theme_body($theme_roles)));
+}
+check('a dark value that is no colour, a dark name twice, a dark name absent: the light colours stay, no dark one is taken',
+    $theme_bad_dark === [$parsed, $parsed, $parsed]);
+
 echo "Test: a failed read prints nothing and is not repeated on the next page\n";
 foreach ([
     'a server error'      => ['response' => ['code' => 500], 'body' => $theme_good],
@@ -387,6 +424,17 @@ $theme_partial = $parsed;
 unset($theme_partial['--cinatra-widget-logo']);
 $GLOBALS['cinatra_test']['transients'][$theme_cache_key] = $theme_partial;
 check('a cached map without one role: nothing is printed', cinatra_widget_theme_css() === '');
+$theme_stored = cinatra_parse_widget_theme($theme_body($theme_all));
+$theme_printed = [];
+foreach (['--cinatra-widget-hover-header', '--cinatra-widget-dark-surface'] as $name) {
+    $GLOBALS['cinatra_test']['transients'][$theme_cache_key] = array_merge($theme_stored, [$name => 'red;}</style>']);
+    $theme_printed[] = cinatra_widget_theme_css();
+}
+check('markup in a stored colour is not printed: an optional one is left out alone, a dark one with all dark ones',
+    $theme_printed === [
+        $theme_host . $theme_list(array_slice($theme_all, 0, 15), 0x101010) . ';' . $theme_list($theme_dark($theme_all), 0x202020) . '}',
+        $theme_host . $theme_list($theme_all, 0x101010) . '}',
+    ]);
 $GLOBALS['cinatra_test']['transients'][$theme_cache_key] = array_merge($parsed, ['--not-a-role' => '#654321']);
 check('a name outside the list is never printed',
     strpos(cinatra_widget_theme_css(), '--not-a-role') === false && strpos(cinatra_widget_theme_css(), '#cinatra-root,') === 0);
