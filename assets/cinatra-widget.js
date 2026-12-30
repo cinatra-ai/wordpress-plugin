@@ -815,6 +815,7 @@
 
   circle.addEventListener('mousedown', function(e) {
     e.preventDefault();
+    if (e.button !== 0) return; // another button during a drag leaves the drag as it is
     var rect = circle.getBoundingClientRect();
     circleDragStartX = e.clientX;
     circleDragStartY = e.clientY;

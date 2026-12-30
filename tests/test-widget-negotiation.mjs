@@ -1359,10 +1359,15 @@ async function main() {
   {
     // Every way in which a press can end, on the round button after a drag and on the corner of
     // the window. The click of the release itself changes nothing. Whatever comes after it does.
+    const releaseWithRight = (w, el, over) => {
+      w.send(el, "mousedown", { clientX: 0, clientY: 0, button: 2, buttons: 3 });
+      w.release(over, { events: ["mouseup"] });
+    };
     const ends = [
       ["the release on it", (w, el) => w.release(el)],
       ["the release beside it", (w) => w.release(w.control)],
-      ["a release while the right button stays down", (w) => w.release(w.control, { events: ["mouseup"] })],
+      ["the release on it while the right button stays down", (w, el) => releaseWithRight(w, el, el)],
+      ["the release beside it while the right button stays down", (w, el) => releaseWithRight(w, el, w.control)],
       ["a release outside the browser window", (w) => w.release(w.page, { clicks: false })],
       ["a cancelled pointer", (w, el) => w.send(el, "pointercancel")],
       ["a lost capture of the pointer", (w, el) => w.send(el, "lostpointercapture")],
