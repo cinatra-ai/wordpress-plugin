@@ -289,7 +289,7 @@ check('a role this plugin does not know is left out, the rest stays',
     count(cinatra_parse_widget_theme($with_new)) === 11
     && !array_key_exists('--cinatra-widget-future-role', cinatra_parse_widget_theme($with_new)));
 check('another format version is refused',
-    cinatra_parse_widget_theme(str_replace('format=1', 'format=2', $theme_good)) === []);
+    cinatra_parse_widget_theme(str_replace('format=1', 'format=3', $theme_good)) === []);
 check('a name twice is refused',
     cinatra_parse_widget_theme($theme_head . ":root{--cinatra-widget-surface:#111111;--cinatra-widget-surface:#222222}\n") === []);
 check('a value that is not #rrggbb is refused (a word, a function, upper case, 3 digits)',
@@ -314,8 +314,8 @@ $GLOBALS['cinatra_test']['remote_post'] = ['response' => ['code' => 200], 'body'
 $theme = cinatra_widget_theme();
 $theme_calls = $GLOBALS['cinatra_test']['remote_post_calls'];
 check('the read gives the parsed map', $theme === $parsed);
-check('one request, to the theme path of the configured instance',
-    count($theme_calls) === 1 && $theme_calls[0]['url'] === 'https://app.cinatra.ai/embed/widget-theme.css');
+check('one request, to the theme path of the configured instance, for format 2',
+    count($theme_calls) === 1 && $theme_calls[0]['url'] === 'https://app.cinatra.ai/embed/widget-theme.css?format=2');
 check('the request is a GET', ($theme_calls[0]['args']['method'] ?? '') === 'GET');
 check('the request follows no redirect', ($theme_calls[0]['args']['redirection'] ?? null) === 0);
 check('the request bounds the response size and the wait',
@@ -397,11 +397,12 @@ $GLOBALS['cinatra_test']['options']['cinatra_url'] = '';
 check('no URL: no theme and no request',
     cinatra_widget_theme() === [] && count($GLOBALS['cinatra_test']['remote_post_calls']) === 0);
 
-echo "Test: the plugin holds no colour literal for the chrome\n";
+echo "Test: the plugin holds no colour literal for the chrome but the fallback values\n";
 $theme_css_file = (string) file_get_contents(__DIR__ . '/../assets/cinatra-fallback.css');
 $theme_css_code = preg_replace('#/\*.*?\*/#s', '', $theme_css_file);
-check('the fallback style sheet has no hex colour',
-    preg_match('/#[0-9a-fA-F]{3,8}\b/', (string) $theme_css_code) === 0);
+check('the fallback style sheet has no hex colour but the fallback of the ring, of its halo and of the dark colours',
+    preg_match('/#[0-9a-fA-F]{3,8}\b/', (string) preg_replace(
+        '/var\(--cinatra-widget-(?:ring|ring-halo|dark-[a-z-]+), #[0-9a-f]{6}\)/', '', (string) $theme_css_code)) === 0);
 check('the fallback style sheet reads the widget theme with a system colour fallback',
     preg_match_all('/var\(--cinatra-widget-[a-z-]+, [A-Za-z]+\)/', (string) $theme_css_code) >= 8);
 check('the plugin file defines no theme colour constant',

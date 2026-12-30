@@ -82,7 +82,7 @@
 			})
 				.then(function () {
 					if (timer) { clearTimeout(timer); }
-					msg.textContent = i18n.reachableNoWidget || 'Cinatra is reachable but the widget has not loaded yet. Try refreshing the page.';
+					msg.textContent = i18n.reachableNoWidget || 'Cinatra is reachable but the assistant has not loaded yet. Try refreshing the page.';
 					box.style.display = 'block';
 				})
 				.catch(function () {

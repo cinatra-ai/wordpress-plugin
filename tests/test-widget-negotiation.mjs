@@ -148,6 +148,7 @@ function makeEnv(fetchImpl, sharedRoot, captured, configOverrides, windowOverrid
     createElementNS() { return makeStubEl(false, "svg"); },
     querySelector() { return null; },
     addEventListener() {},
+    documentElement: { clientWidth: 1280, clientHeight: 800 },
     head: makeStubEl(),
     body: makeStubEl(),
     readyState: "complete",
@@ -490,19 +491,19 @@ async function main() {
 
     // (7) resize: an in-range height ABOVE the panel cap is CLAMPED (not trusted);
     //     a height OVER the schema max is REJECTED. maxPanelHeight() ==
-    //     innerHeight(800) - 120 == 680; RESIZE_MAX_HEIGHT == 20000.
+    //     window height (800) - 48 == 752; RESIZE_MAX_HEIGHT == 20000.
     const cwWidget = captured.byClass["cw-widget"];
     deliverToWindow({ origin: INSTANCE_ORIGIN, source: frameWin, data: { type: "cinatra.embed.resize", protocolVersion: 2, correlationId, seq: 1, height: 5000 } });
     await flush();
     const clampedH = cwWidget && parseInt(String(cwWidget.style.height || "0"), 10);
-    check("bridge: in-range resize height above the cap is CLAMPED (<= 680px)", typeof clampedH === "number" && clampedH > 0 && clampedH <= 680);
+    check("bridge: in-range resize height above the cap is CLAMPED (752px)", clampedH === 752);
     deliverToWindow({ origin: INSTANCE_ORIGIN, source: frameWin, data: { type: "cinatra.embed.resize", protocolVersion: 2, correlationId, seq: 2, height: 999999 } });
     await flush();
     const afterOverMax = cwWidget && parseInt(String(cwWidget.style.height || "0"), 10);
     check("bridge: over-schema-max resize height (>20000) is REJECTED (height unchanged)", afterOverMax === clampedH);
     // The panel FLOOR: a reported height below it is RAISED to the floor, never
     //     honoured below it. MIN_PANEL_HEIGHT == 460, the height the panel opens
-    //     at; 100 + the 46px header is far below it.
+    //     at; 100 and the 55px around the frame are far below it.
     deliverToWindow({ origin: INSTANCE_ORIGIN, source: frameWin, data: { type: "cinatra.embed.resize", protocolVersion: 2, correlationId, seq: 3, height: 100 } });
     await flush();
     const flooredH = cwWidget && parseInt(String(cwWidget.style.height || "0"), 10);
@@ -520,8 +521,8 @@ async function main() {
     deliverToWindow({ origin: INSTANCE_ORIGIN, source: frameWin, data: { type: "cinatra.embed.resize", protocolVersion: 2, correlationId, seq: 4, height: 500 } });
     await flush();
     check(
-      "bridge: an unknown uplink with a high seq does NOT starve the gate (a later valid uplink still lands, 500 + 46px header)",
-      parseInt(String(cwWidget.style.height || "0"), 10) === 546,
+      "bridge: an unknown uplink with a high seq does NOT starve the gate (a later valid uplink still lands, 500 and the 55px around the frame)",
+      parseInt(String(cwWidget.style.height || "0"), 10) === 555,
     );
 
     // (9) The whole drive stayed offline and popup-free.
@@ -819,7 +820,7 @@ async function main() {
     await flush();
     const after = cwWidget && parseInt(String(cwWidget.style.height || "0"), 10);
     check("inbound: a PORT uplink carrying a bearer is DROPPED (the clean one before it still applied)",
-      clean === 680 && after === 680);
+      clean === 752 && after === 752);
   }
 
   // -------------------------------------------------------------------------
@@ -925,15 +926,15 @@ async function main() {
     port._fromIframe({ type: "cinatra.embed.resize", protocolVersion: 2, correlationId, seq: 1, height: 5000 });
     await flush();
     const clampedH = cwWidget && parseInt(String(cwWidget.style.height || "0"), 10);
-    check("§12b: a PORT-delivered uplink is handled (resize clamped to 680px)", clampedH === 680);
+    check("§12b: a PORT-delivered uplink is handled (resize clamped to 752px)", clampedH === 752);
 
     // (3) A WINDOW-delivered uplink in PORT mode is IGNORED (no transport split):
     //     height 100 would clamp to MIN_PANEL_HEIGHT (460) if wrongly processed;
-    //     it stays 680 because the window path is inert once a port is bound.
+    //     it stays 752 because the window path is inert once a port is bound.
     deliverToWindow({ origin: INSTANCE_ORIGIN, source: frameWin, data: { type: "cinatra.embed.resize", protocolVersion: 2, correlationId, seq: 2, height: 100 } });
     await flush();
     const afterWindowUplink = cwWidget && parseInt(String(cwWidget.style.height || "0"), 10);
-    check("§12b: a WINDOW-delivered uplink in PORT mode is IGNORED (height unchanged)", afterWindowUplink === 680);
+    check("§12b: a WINDOW-delivered uplink in PORT mode is IGNORED (height unchanged)", afterWindowUplink === 752);
 
     // (4) A REPLAYED READY (same nonce, even with a fresh port) is IGNORED on the
     //     port transport too: the replay can neither draw a second context nor

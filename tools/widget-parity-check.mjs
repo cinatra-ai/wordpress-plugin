@@ -437,27 +437,36 @@ assert(
 //
 // The check reads the DECLARATIONS of the chrome style sheet, not only the
 // text for a hex pattern: `background: red` and `RGB(255 0 0)` are literals
-// too. A colour property may hold only theme references (plus `none`, `solid`
-// and a pixel length); a colour slot is `background-color`, never the
+// too. A colour property may hold only theme references (plus `none`, `solid`,
+// a pixel length, and `transparent` in a border). An instance may leave out the
+// five optional roles, so OPTIONAL_REF allows their fallbacks, each in the one
+// property that uses it: a literal for the ring, its two halos and the edge, a
+// mix of two other roles for hover-header. A colour slot is `background-color`, never the
 // `background` shorthand, so a property value can never start a request with
 // `url()`. The one colour function that stays is the black alpha of a
-// `box-shadow`, and it is allowed in that property only. Outside the style
+// `box-shadow` (one or more layers), and it is allowed in that property only. Outside the style
 // sheet, script code sets no colour through `.style` and holds no colour
 // function or hex colour at all.
 const THEME_REF_RE = /var\(--cinatra-widget-[a-z-]+, (?:Canvas|CanvasText|ButtonFace|ButtonText|ButtonBorder)\)/g;
+const OPTIONAL_REF = {
+  "border-color": /var\(--cinatra-widget-ring, #[0-9a-f]{6}\)/,
+  "outline": /var\(--cinatra-widget-ring-halo(?:-header)?, #[0-9a-f]{6}\)/,
+  "border": /var\(--cinatra-widget-edge, #[0-9a-f]{6}\)/,
+  "background-color": "var(--cinatra-widget-hover-header, color-mix(in oklch, var(--cinatra-widget-header, Canvas), var(--cinatra-widget-foreground, CanvasText) 5%))",
+};
 const COLOUR_PROPS = new Set([
   "color", "background", "background-color", "background-image", "border", "border-top", "border-right",
   "border-bottom", "border-left", "border-color", "outline", "outline-color", "fill", "stroke",
   "caret-color", "text-decoration", "text-decoration-color", "text-shadow", "column-rule", "accent-color",
 ]);
 const ANY_COLOUR_VALUE_RE = /#[0-9a-f]{3,8}(?![0-9a-z_-])|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\s*\(/i;
-const SHADOW_VALUE_RE = /^(?:-?[\d.]+(?:px)?\s+){2,4}rgba\(0,0,0,0\.\d+\)$/;
+const SHADOW_VALUE_RE = /^(?:(?:^|, )(?:-?[\d.]+(?:px)?\s+){2,4}rgba\(0,0,0,0\.\d+\))+$/;
 const styleArray = (code.match(/style\.textContent\s*=\s*\[([\s\S]*?)\]\.join\(/) || [])[1] || "";
 const chromeCssAll = (styleArray.match(/'(?:[^'\\]|\\.)*'/g) || []).map((quoted) => quoted.slice(1, -1)).join("\n");
 // The dark host page (cinatra#3967): ONE rule, `@media (prefers-color-scheme:
 // dark)` on the two top-level boxes, may hold literals, and only as
-// `--cinatra-widget-<role>: #rrggbb` for exactly the roles the sheet reads. It
-// is checked by 0e and taken out of the scan below.
+// `--cinatra-widget-<role>: var(--cinatra-widget-dark-<role>, #rrggbb)`. It is
+// checked by 0e and taken out of the scan below.
 const DARK_BLOCK_RE = /@media \(prefers-color-scheme: dark\) \{\n\s*\.cw-circle, \.cw-widget \{\n([^{}]*)\n\s*\}\n\}/;
 const darkBlockMatch = chromeCssAll.match(DARK_BLOCK_RE);
 const chromeCss = darkBlockMatch ? chromeCssAll.replace(darkBlockMatch[0], "") : chromeCssAll;
@@ -472,9 +481,9 @@ for (const ruleBody of chromeCss.match(/\{[^}]*\}/g) || []) {
     if (prop === "box-shadow") {
       if (!SHADOW_VALUE_RE.test(value)) badColourDecls.push(decl.trim());
     } else if (COLOUR_PROPS.has(prop)) {
-      const rest = value.replace(THEME_REF_RE, () => { themeRefs++; return ""; });
+      const rest = value.replace(OPTIONAL_REF[prop] || "", "").replace(THEME_REF_RE, () => { themeRefs++; return ""; });
       const restTokens = rest.trim().split(/\s+/).filter(Boolean);
-      if (prop === "background" ? rest.trim() !== "none" : !restTokens.every((t) => /^(?:none|solid|0|\d+(?:\.\d+)?px)$/.test(t))) {
+      if (prop === "background" ? rest.trim() !== "none" : !restTokens.every((t) => /^(?:none|solid|0|\d+(?:\.\d+)?px)$/.test(t) || (t === "transparent" && prop.startsWith("border")))) {
         badColourDecls.push(decl.trim());
       }
     } else if (ANY_COLOUR_VALUE_RE.test(value)) {
@@ -487,7 +496,7 @@ const codeOutsideChromeCss = code.replace(styleArray, "");
 const scriptColourHit = (codeOutsideChromeCss.match(ANY_COLOUR_VALUE_RE) || [])[0] || "";
 const styleColourWrite = (code.match(/\.style\s*\.\s*(?:color|background|backgroundColor|backgroundImage|borderColor|border|outline|fill|stroke)\s*=/) || [])[0] || "";
 assert(
-  "0d — the chrome holds no colour literal: each colour is a custom property of the widget theme",
+  "0d: outside the dark rule, each colour of the chrome is a custom property of the widget theme (four optional roles have a literal fallback)",
   chromeCss.length > 0 &&
     badColourDecls.length === 0 &&
     scriptColourHit === "" &&
@@ -501,26 +510,28 @@ assert(
       : "the chrome no longer reads the `--cinatra-widget-*` properties with a system colour fallback, or the logo no longer takes `currentColor`",
 );
 
-// On a dark host page the chrome takes the dark values of the default theme.
-// The instance serves its theme in light mode only, so the widget carries the
-// dark values of the default pack in one media rule. Each declaration must be a
-// role the light sheet reads, with a lower-case `#rrggbb`; every role is set,
-// so a dark page never mixes a dark ground with a light ink. No other media
+// On a dark host page the chrome takes the dark values of the instance theme
+// (`--cinatra-widget-dark-*`), with the dark values of the default pack as the
+// fallback, in one media rule. Each declaration must set a role that the script
+// or the fallback style sheet reads to the dark value of the SAME role, with a
+// lower-case `#rrggbb` fallback (hover-header has none: it is mixed); every role is
+// set, so the elements of the script never mix a dark ground with a light ink. The
+// dark rules of the fallback style sheet are not checked here. No other media
 // rule or literal may appear (0d still scans the rest), and the script sets no
 // colour, so CSS alone switches the mode.
-const lightRoles = new Set((chromeCss.match(/var\((--cinatra-widget-[a-z-]+),/g) || []).map((m) => m.slice(4, -1)));
+const lightRoles = new Set(((chromeCss + fallbackCss).match(/var\(--cinatra-widget-(?!dark-)[a-z-]+,/g) || []).map((m) => m.slice(4, -1)));
 const darkDecls = darkBlockMatch
   ? darkBlockMatch[1].split(";").map((d) => d.trim()).filter(Boolean)
   : [];
 const darkNames = new Set();
 const badDarkDecls = darkDecls.filter((d) => {
-  const m = d.match(/^(--cinatra-widget-[a-z-]+): (#[0-9a-f]{6})$/);
+  const m = d.match(/^(--cinatra-widget-([a-z-]+)): var\(--cinatra-widget-dark-\2(?:(?<!hover-header), #[0-9a-f]{6}|(?<=hover-header))\)$/);
   if (!m || !lightRoles.has(m[1]) || darkNames.has(m[1])) return true;
   darkNames.add(m[1]);
   return false;
 });
 assert(
-  "0e: on a dark host page (prefers-color-scheme) the chrome takes the dark values of the default theme",
+  "0e: on a dark host page (prefers-color-scheme) the elements of the script take the dark value of the instance for each role",
   darkBlockMatch !== null &&
     (chromeCssAll.match(/@media/g) || []).length === 1 &&
     badDarkDecls.length === 0 &&
@@ -529,7 +540,7 @@ assert(
   darkBlockMatch === null
     ? "no `@media (prefers-color-scheme: dark)` rule on `.cw-circle, .cw-widget` in the chrome style sheet"
     : badDarkDecls.length > 0
-      ? `a dark declaration that is not a known role with a #rrggbb value: ${badDarkDecls.slice(0, 3).join(" | ")}`
+      ? `a dark declaration that is not a known role with its own dark value and a #rrggbb fallback: ${badDarkDecls.slice(0, 3).join(" | ")}`
       : "the dark rule does not set every role the chrome reads, or a second media rule appeared",
 );
 
