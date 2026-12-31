@@ -779,17 +779,25 @@
   // what a press leaves for its click counts in that task only. A release that sends no
   // click, a cancelled pointer and a release that the page never sees leave nothing for a
   // later click. The click of a script is not trusted, so it never ends a press.
+  //
+  // The mouse and a finger can press at the same time, so the script keeps them apart. While
+  // one button of the mouse is down, another one sends only mouse events, with the first one
+  // in `buttons`. The mouse events that follow the tap of a finger have no such other button.
   // ---------------------------------------------------------------------------
-  var releasing = false;
-  function onRelease() {
-    releasing = true;
-    setTimeout(function() { releasing = false; }, 0);
+  function pointerOf(e) {
+    if (/^pointer/.test(e.type)) return e.pointerType === 'touch' ? 'touch' : 'mouse';
+    return e.buttons & ~1 ? 'mouse' : '';
+  }
+  var releasing = ''; // 'mouse' or 'touch'
+  function onRelease(e) {
+    releasing = pointerOf(e) || releasing || 'touch';
+    setTimeout(function() { releasing = ''; }, 0);
   }
   // Both events: a page can cancel the mouse events of a press, and a release while another
   // button stays down is no pointerup.
   document.addEventListener('pointerup', onRelease, true);
   document.addEventListener('mouseup', onRelease, true);
-  function endsPress(e) { return releasing && e.isTrusted; }
+  function endsPressOf(e) { return e.isTrusted ? releasing : ''; }
 
   // ---------------------------------------------------------------------------
   // Circle drag-to-reposition (session-only, no persistence)
@@ -1783,7 +1791,7 @@
   // (below) also closes the panel; the focus then stays where the person clicked.
   // The click that ends a drag does not open the panel.
   circle.addEventListener('click', function(e) {
-    if (circleDragMoved && endsPress(e)) { e.stopPropagation(); return; }
+    if (circleDragMoved && endsPressOf(e) === 'mouse') { e.stopPropagation(); return; }
     openWidget();
     closeBtn.focus({ focusVisible: !e.detail });
   });
@@ -1809,16 +1817,20 @@
     for (var p = 0; p < path.length; p++) { if (path[p] === rootEl) return true; }
     return false;
   }
-  var pressedOnWidget = false;
-  document.addEventListener('pointerdown', function(e) {
-    pressedOnWidget = isOnWidget(e);
-    // A page can cancel this event, and then no mousedown comes for the press. A finger
-    // that comes down during a drag with the mouse is not the press of that drag.
-    if (!circleDragging || e.pointerType !== 'touch') circleDragMoved = false;
-  }, true);
+  var pressedOnWidget = { mouse: false, touch: false };
+  function onPress(e) {
+    var pointer = pointerOf(e);
+    if (!pointer || (e.type === 'mousedown' && e.button !== 0)) return;
+    pressedOnWidget[pointer] = isOnWidget(e);
+    if (pointer === 'mouse') circleDragMoved = false;
+  }
+  // Both events: a page can cancel the pointerdown, and then no mousedown comes. The main button
+  // that goes down while another one is down sends no pointerdown.
+  document.addEventListener('pointerdown', onPress, true);
+  document.addEventListener('mousedown', onPress, true);
 
   document.addEventListener('click', function(e) {
-    if (!isOpen || isOnWidget(e) || (pressedOnWidget && endsPress(e))) return;
+    if (!isOpen || isOnWidget(e) || pressedOnWidget[endsPressOf(e)]) return;
     collapseWidget();
   }, true);
 
@@ -1834,6 +1846,7 @@
   resizeEl.addEventListener('mousedown', function(e) {
     e.preventDefault();
     e.stopPropagation();
+    if (e.button !== 0) return; // as on the round button
     resizeDragging = true;
     resizeStartX = e.clientX;
     resizeStartY = e.clientY;

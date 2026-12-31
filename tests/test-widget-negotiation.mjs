@@ -1036,12 +1036,11 @@ async function main() {
       if (path.includes(env.rootEl.shadowRoot)) path.push(env.rootEl);
       return [...path, doc, win];
     };
-    let place = { clientX: 0, clientY: 0 }; // of the mouse, counted from the last press
     const dispatch = (target, type, init) => {
       const path = pathOf(target);
       let stopped = false;
       const e = {
-        isTrusted: true, button: 0, buttons: 0, pointerType: "mouse", ...place, ...init,
+        type, isTrusted: true, button: 0, buttons: 0, ...(type.startsWith("pointer") && { pointerType: "mouse" }), ...init,
         composedPath: () => path, preventDefault() {}, stopPropagation() { stopped = true; },
       };
       for (const capture of [true, false]) {
@@ -1057,24 +1056,33 @@ async function main() {
       if (clicked) dispatch(clicked, "click", { detail: 1 });
       for (const run of timers.splice(0)) run();
     };
-    const press = (el) => { place = { clientX: 0, clientY: 0 }; send(el, "pointerdown mousedown", { buttons: 1 }); };
-    const move = (el, clientX, clientY) => { place = { clientX, clientY }; send(el, "pointermove mousemove", { buttons: 1 }); };
-    const release = (el, clicked = el) => send(el, "pointerup mouseup", {}, clicked);
+    // The mouse. The first button that goes down sends a pointerdown and the last one that goes up
+    // a pointerup; any other one sends a pointermove. The click of the main button goes to the
+    // pressed element, or to the body when the release is on another one.
+    const mouse = { buttons: 0, clientX: 0, clientY: 0 };
+    let pressed = null;
+    const down = (el, button = 0) => {
+      const type = mouse.buttons ? "pointermove" : "pointerdown";
+      mouse.buttons |= button ? 2 : 1;
+      if (!button) pressed = el;
+      send(el, `${type} mousedown`, { ...mouse, button });
+    };
+    const up = (el, button = 0, clicks = !button) => {
+      mouse.buttons &= button ? ~2 : ~1;
+      send(el, `${mouse.buttons ? "pointermove" : "pointerup"} mouseup`, { ...mouse, button }, clicks && (el === pressed ? el : doc.body));
+    };
+    const move = (el, clientX, clientY) => {
+      Object.assign(mouse, { clientX, clientY });
+      send(el, "pointermove mousemove", { ...mouse, button: -1 });
+    };
     const page = doc.body.appendChild(doc.createElement("button")); // a control of the page
     page.parentNode = doc.body;
     const { "cw-circle": button, "cw-widget": panel, "cw-close": close, "cw-resize": corner } = captured.byClass;
     return {
-      page, button, panel, close, corner, boxes, focus, send, press, move, release,
-      click: (el) => { press(el); release(el); },
+      page, button, panel, close, corner, boxes, focus, send, mouse, down, up, move,
+      click: (el) => { down(el); up(el); },
       enter: (el) => send(el, "click", { detail: 0 }),
-      drag: (el, x, y, end) => { press(el); move(end, x, y); release(end, end === el ? el : page); },
-      // The right button goes down and up while the left one stays down.
-      rightClick: (el) => { send(el, "pointermove mousedown", { button: 2, buttons: 3 }); send(el, "pointermove mouseup", { button: 2, buttons: 1 }); },
-      // The right button goes down, and the left one goes up first.
-      releaseWithRight: (el, clicked) => {
-        send(el, "pointermove mousedown", { button: 2, buttons: 3 });
-        send(el, "pointermove mouseup", { button: 0, buttons: 2 }, clicked);
-      },
+      drag: (el, x, y, end) => { Object.assign(mouse, { clientX: 0, clientY: 0 }); down(el); move(end, x, y); up(end); },
       // The size of the browser window, and the space that its scrollbars take.
       setWindow: (width, height, bars = 0, compatMode = "CSS1Compat") => {
         doc.compatMode = compatMode;
@@ -1103,89 +1111,112 @@ async function main() {
 
   {
     const w = await startWindow();
-    w.page.addEventListener("click", (e) => e.stopPropagation());
+    let got = 0;
+    w.page.addEventListener("click", (e) => { got++; e.stopPropagation(); });
     w.click(w.button);
     w.click(w.page);
-    check("window: a click on a control of the page that stops its click closes the window", !w.isOpen());
+    check("window: a click on a control of the page that stops its click closes the window, and the control gets it", !w.isOpen() && got === 1);
   }
 
   {
-    // Each way in which a drag can end. The click of its release changes nothing, the next one does.
-    const ends = {
-      "a release on it": (w, el) => w.release(el),
-      "a release beside it": (w) => w.release(w.page),
-      "a release on it, the right button still down": (w, el) => w.releaseWithRight(el, el),
-      "a release beside it, the right button still down": (w) => w.releaseWithRight(w.page, w.page),
-      "a release on it, a finger on the page": (w, el) => { w.send(w.page, "pointerdown", { pointerType: "touch", buttons: 1 }); w.release(el); },
-      "no event": () => {},
-    };
+    // One table for the drag of the round button and of the corner: each order in which the main
+    // button (L) and the right button (R) of the mouse and a finger (F) go down (+) and up (-).
+    // "it", "page" and "out" move the mouse by 10px, to the dragged element, to a control of the
+    // page or out of the browser window; "end" is each of the three in turn. The finger is on the
+    // page or on the dragged element, in turn. "F-" is a tap with its click, "Fx" goes up without
+    // one, and "Lx" is a release that the page does not see. Each "L-" sends a click here; Chrome
+    // sends none when the right button went up in between, and then nothing opens or closes.
+    // Second column, for each move and click: "+" the drag follows the mouse, "-" it does not, and
+    // "!" a click opens or closes the window. A click on the page counts for the corner only, a tap
+    // on the element for the round button only.
+    const table = [
+      ["L+ end L-", "+"],
+      ["L+ end Lx", "+"],
+      ["L+ end L- it R+ it R- it", "+---"],
+      ["L+ it R+ end L- end R- it", "++--"],
+      ["L+ page R+ end L- end R- it", "++--"],
+      ["L+ it R+ it R- end L- it", "+++-"],
+      ["L+ page R+ page R- end L- it", "+++-"],
+      ["L+ end R+ L- it R- it", "+--"],
+      ["L+ end R+ R- L- it", "+-"],
+      ["R+ it L+ end L- end R- it", "-+--"],
+      ["R+ it L+ it R- end L- it", "-++-"],
+      ["R+ it R- it L+ end L- it", "--+-"],
+      ["page R+ it L+ end L- end R- it", "--+--"],
+      ["page R+ it L+ it R- end L- it", "--++-"],
+      ["R+ page L+ page L- page R- page", "--!--"],
+      ["R+ page L+ page R- page L- page", "---!-"],
+      ["L+ end F+ L- it Fx it", "+--"],
+      ["L+ end F+ Fx L- it", "+-"],
+      ["L+ end F+ F- L- it", "+!-"],
+      ["L+ it F+ it Fx end L- it", "+++-"],
+      ["L+ it F+ end L- it Fx it", "++--"],
+      ["F+ it L+ it Fx end L- it", "-++-"],
+      ["F+ it L+ end L- it Fx it", "-+--"],
+      ["L+ it F+ it F- end L- it", "++!--"],
+      ["L+ it F+ end L- it F- it", "++-!-"],
+      ["F+ it L+ it F- end L- it", "-+!--"],
+      ["F+ it L+ end L- it F- it", "-+-!-"],
+    ];
     const nexts = {
       "a click": (w, el) => w.click(el),
       "Enter": (w, el) => w.enter(el),
       "a click whose pointerdown the page cancelled": (w, el) => { w.send(el, "pointerdown", { buttons: 1 }); w.send(el, "pointerup", {}, el); },
     };
-    for (const [name, dragged, next, open] of [
-      ["the round button", "button", "button", false],
-      ["the corner of the window", "corner", "page", true],
-    ]) {
+    for (const [name, dragged] of [["the round button", "button"], ["the corner of the window", "corner"]]) {
       const wrong = [];
-      for (const [end, endIt] of Object.entries(ends)) {
-        for (const [use, useIt] of Object.entries(nexts)) {
-          const w = await startWindow();
-          if (dragged === "corner") w.click(w.button);
-          w.press(w[dragged]);
-          w.move(w[dragged], 100, 100);
-          endIt(w, w[dragged]);
-          const after = w.isOpen();
-          useIt(w, w[next]);
-          if (after !== open || w.isOpen() === open) wrong.push(`${use} after ${end}`);
+      for (const [steps, expected] of table) {
+        for (const ends of steps.includes("end R+") ? ["it", "page"] : steps.includes("end") ? ["it", "page", "out"] : [""]) {
+          for (const finger of steps.includes("F") ? ["page", "it"] : ["page"]) {
+            for (const [next, useIt] of Object.entries(nexts)) {
+              const w = await startWindow();
+              if (dragged === "corner") w.click(w.button);
+              // Both grow by 10 when the drag follows a move of 10px to the left and up.
+              const place = () => (dragged === "button"
+                ? [500 - parseFloat(w.button.style.left || "500"), 500 - parseFloat(w.button.style.top || "500")]
+                : [parseFloat(w.panel.style.width), parseFloat(w.panel.style.height)]);
+              w.boxes.set(w.button, { get left() { return 500 - place()[0]; }, get top() { return 500 - place()[1]; } });
+              w.boxes.set(w.panel, { get width() { return place()[0]; }, get height() { return place()[1]; } });
+              let at = "it";
+              // The dragged element, or the page when it does not show.
+              const el = (where) => (where === "it" && w.isOpen() === (dragged === "corner") ? w[dragged] : w.page);
+              let fingerOn = null;
+              let seen = "";
+              for (const step of steps.replaceAll("end", ends).split(" ")) {
+                const open = w.isOpen();
+                if (step === "L+") w.down(el(at));
+                if (step === "L-") w.up(el(at), 0, at !== "out");
+                if (step === "Lx") w.mouse.buttons = 0;
+                if (step === "R+") w.down(el(at), 2);
+                if (step === "R-") w.up(el(at), 2);
+                if (step === "F+") { fingerOn = el(finger); w.send(fingerOn, "pointerdown", { pointerType: "touch", buttons: 1 }); }
+                if (step === "Fx") w.send(fingerOn, "pointercancel", { pointerType: "touch" });
+                if (step === "F-") {
+                  w.send(fingerOn, "pointerup", { pointerType: "touch" });
+                  w.send(fingerOn, "mousemove mousedown mouseup", { clientX: 0, clientY: 0 }, fingerOn);
+                }
+                if (/^(?:it|page|out)$/.test(step)) {
+                  const [x, y] = place();
+                  at = step;
+                  w.move(el(at), w.mouse.clientX - 10, w.mouse.clientY - 10);
+                  const by = `${place()[0] - x} ${place()[1] - y}`;
+                  seen += by === "10 10" ? "+" : by === "0 0" ? "-" : "?";
+                }
+                if (w.isOpen() !== open) seen += "!";
+              }
+              const open = w.isOpen();
+              useIt(w, open ? w.page : w.button);
+              const counts = (finger === "page") === (dragged === "corner");
+              if (seen !== (counts ? expected : expected.replace("!", "")) || w.isOpen() === open) {
+                wrong.push(`${steps}${ends && `, end = ${ends}`}, finger on ${finger}, then ${next}: ${seen}${w.isOpen() === open ? " and no change" : ""}`);
+              }
+            }
+          }
         }
       }
-      check(`drag: the click that ends a drag of ${name} changes nothing, the next one counts${wrong.map((w) => `; wrong: ${w}`).join("")}`, wrong.length === 0);
+      check(`drag: ${name} follows the main button of the mouse only, the click of its release changes nothing, the next one counts` +
+        (wrong.length ? `; ${wrong.length} wrong, the first ones: ${wrong.slice(0, 3).join("; ")}` : ""), wrong.length === 0);
     }
-  }
-
-  {
-    const w = await startWindow();
-    const place = () => `${w.button.style.left} ${w.button.style.top}`;
-    w.press(w.button);
-    w.move(w.button, 100, 100);
-    w.rightClick(w.button);
-    w.move(w.button, 200, 150);
-    const during = place();
-    w.releaseWithRight(w.button, w.button);
-    w.move(w.button, 300, 300);
-    check("drag: the right button pressed and let go does not end the drag of the round button, the left one does, also with the right one down",
-      during === "200px 150px" && place() === during);
-  }
-
-  {
-    const w = await startWindow();
-    const size = () => `${w.panel.style.width} ${w.panel.style.height}`;
-    w.click(w.button);
-    w.boxes.set(w.panel, { width: 580, height: 600 });
-    w.press(w.corner);
-    w.move(w.corner, -10, -10);
-    w.rightClick(w.page);
-    w.move(w.corner, -40, -30);
-    const during = size();
-    w.releaseWithRight(w.corner, w.corner);
-    w.move(w.corner, -90, -90);
-    check("drag: the same for the corner of the window", during === "620px 630px" && size() === during);
-  }
-
-  {
-    const w = await startWindow();
-    const size = () => `${w.panel.style.width} ${w.panel.style.height}`;
-    w.click(w.button);
-    w.boxes.set(w.panel, { width: 580, height: 600 });
-    w.send(w.corner, "pointerdown mousedown", { button: 2, buttons: 2 });
-    w.send(w.corner, "pointermove mousemove", { buttons: 2, clientX: -10, clientY: -10 });
-    const during = size();
-    w.send(w.corner, "pointerup mouseup", { button: 2, clientX: -10, clientY: -10 });
-    w.send(w.corner, "pointermove mousemove", { clientX: -90, clientY: -90 });
-    check("drag: a drag of the corner begun with the right button ends when that button goes up",
-      during === "590px 610px" && size() === during);
   }
 
   {
