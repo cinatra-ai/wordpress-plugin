@@ -1041,7 +1041,7 @@ async function main() {
       let stopped = false;
       const e = {
         type, isTrusted: true, button: 0, buttons: 0, ...(type.startsWith("pointer") && { pointerType: "mouse" }), ...init,
-        composedPath: () => path, preventDefault() {}, stopPropagation() { stopped = true; },
+        on: target, composedPath: () => path, preventDefault() {}, stopPropagation() { stopped = true; },
       };
       for (const capture of [true, false]) {
         for (const at of capture ? [...path].reverse() : path) {
@@ -1075,11 +1075,14 @@ async function main() {
       Object.assign(mouse, { clientX, clientY });
       send(el, "pointermove mousemove", { ...mouse, button: -1 });
     };
-    const page = doc.body.appendChild(doc.createElement("button")); // a control of the page
-    page.parentNode = doc.body;
+    // The page: a part of it, and a control that lets no event out.
+    const [page, control] = ["p", "button"].map((tag) => doc.body.appendChild(doc.createElement(tag)));
+    for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel", "mousedown", "mousemove", "mouseup", "contextmenu", "click"]) {
+      control.addEventListener(type, (e) => e.stopPropagation());
+    }
     const { "cw-circle": button, "cw-widget": panel, "cw-close": close, "cw-resize": corner } = captured.byClass;
     return {
-      page, button, panel, close, corner, boxes, focus, send, mouse, down, up, move,
+      win, root: doc.documentElement, page, control, button, panel, close, corner, boxes, focus, dispatch, send, mouse, down, up, move,
       click: (el) => { down(el); up(el); },
       enter: (el) => send(el, "click", { detail: 0 }),
       drag: (el, x, y, end) => { Object.assign(mouse, { clientX: 0, clientY: 0 }); down(el); move(end, x, y); up(end); },
@@ -1112,109 +1115,193 @@ async function main() {
   {
     const w = await startWindow();
     let got = 0;
-    w.page.addEventListener("click", (e) => { got++; e.stopPropagation(); });
+    w.control.addEventListener("click", () => { got++; });
     w.click(w.button);
-    w.click(w.page);
+    w.click(w.control);
     check("window: a click on a control of the page that stops its click closes the window, and the control gets it", !w.isOpen() && got === 1);
   }
 
   {
-    // One table for the drag of the round button and of the corner: each order in which the main
-    // button (L) and the right button (R) of the mouse and a finger (F) go down (+) and up (-).
-    // "it", "page" and "out" move the mouse by 10px, to the dragged element, to a control of the
-    // page or out of the browser window; "end" is each of the three in turn. The finger is on the
-    // page or on the dragged element, in turn. "F-" is a tap with its click, "Fx" goes up without
-    // one, and "Lx" is a release that the page does not see. Each "L-" sends a click here; Chrome
-    // sends none when the right button went up in between, and then nothing opens or closes.
-    // Second column, for each move and click: "+" the drag follows the mouse, "-" it does not, and
-    // "!" a click opens or closes the window. A click on the page counts for the corner only, a tap
-    // on the element for the round button only.
+    // One table for the drag of the round button and of the corner: the orders in which the main
+    // button (L) and the right button (R) of the mouse and a finger (F) go down (+) and up (-),
+    // and what else can happen in a drag. Each step has an outcome in the second column.
+    //
+    // Steps. "it", "page", "ctrl", "out": the mouse moves by 10px, to the dragged element, to the
+    // page, to a control of the page that stops each event, or out of the browser. "end" is each
+    // of the four in turn, "away" is "page" and "ctrl". Lx, Rx: a release that the page does not
+    // get. Fx: the finger goes up without a tap. "cancel": the browser cancels the mouse pointer.
+    // "gone", "back": the widget leaves the page and comes back. "script": a script of the page
+    // clicks, and the other part shows. Ls: a script does that while the main button goes up.
+    //
+    // Outcomes. First what the page got: the place (i, p, c, o; e for "end", a for "away", f for
+    // the finger, w for the window) and the buttons that are down, or "v", "x", "^" for a pointer
+    // that comes down, is cancelled, goes up, "m" for a menu, "k" for a click; "-" is no event.
+    // Then "+" when the element followed this move by 10px. Then "d" when it would follow a next
+    // move with the main button, "." when not. "!" is the other part shows now, "?" the same, but
+    // for the corner after a click on the page and for the round button after a tap on it only.
+    // Each "L-" sends a click here; Chrome sends none after a right button that went up.
     const table = [
-      ["L+ end L-", "+"],
-      ["L+ end Lx", "+"],
-      ["L+ end L- it R+ it R- it", "+---"],
-      ["L+ it R+ end L- end R- it", "++--"],
-      ["L+ page R+ end L- end R- it", "++--"],
-      ["L+ it R+ it R- end L- it", "+++-"],
-      ["L+ page R+ page R- end L- it", "+++-"],
-      ["L+ end R+ L- it R- it", "+--"],
-      ["L+ end R+ R- L- it", "+-"],
-      ["R+ it L+ end L- end R- it", "-+--"],
-      ["R+ it L+ it R- end L- it", "-++-"],
-      ["R+ it R- it L+ end L- it", "--+-"],
-      ["page R+ it L+ end L- end R- it", "--+--"],
-      ["page R+ it L+ it R- end L- it", "--++-"],
-      ["R+ page L+ page L- page R- page", "--!--"],
-      ["R+ page L+ page R- page L- page", "---!-"],
-      ["L+ end F+ L- it Fx it", "+--"],
-      ["L+ end F+ Fx L- it", "+-"],
-      ["L+ end F+ F- L- it", "+!-"],
-      ["L+ it F+ it Fx end L- it", "+++-"],
-      ["L+ it F+ end L- it Fx it", "++--"],
-      ["F+ it L+ it Fx end L- it", "-++-"],
-      ["F+ it L+ end L- it Fx it", "-+--"],
-      ["L+ it F+ it F- end L- it", "++!--"],
-      ["L+ it F+ end L- it F- it", "++-!-"],
-      ["F+ it L+ it F- end L- it", "-+!--"],
-      ["F+ it L+ end L- it F- it", "-+-!-"],
+      ["L+ end L- it", "i1d e1+d e0k. i0."],
+      ["L+ end Lx it", "i1d e1+d -d i0."],
+      ["L+ menu Lx it", "i1d i1md -d i0."],
+      ["away L+ it L-", "a0. a1. i1. i0k.?"],
+      ["L+ end L- it R+ it R- it", "i1d e1+d e0k. i0. i2m. i2. i0. i0."],
+      ["L+ it R+ end L- end R- it", "i1d i1+d i3md e3+d e2k. e2. e0. i0."],
+      ["L+ away R+ end L- end R- it", "i1d a1+d a3md e3+d e2k. e2. e0. i0."],
+      ["L+ it R+ it R- end L- it", "i1d i1+d i3md i3+d i1d e1+d e0k. i0."],
+      ["L+ away R+ away R- end L- it", "i1d a1+d a3md a3+d a1d e1+d e0k. i0."],
+      ["L+ end R+ L- it R- it", "i1d e1+d e3md e2k. i2. i0. i0."],
+      ["L+ end R+ R- L- it", "i1d e1+d e3md e1d e0k. i0."],
+      ["L+ it R+ Lx it R- it", "i1d i1+d i3md -d i2. i0. i0."],
+      ["L+ it R+ Lx Rx it", "i1d i1+d i3md -d -d i0."],
+      ["L+ it R+ it Rx end L- it", "i1d i1+d i3md i3+d -d e1+d e0k. i0."],
+      ["R+ it L+ end L- end R- it", "i2m. i2. i3d e3+d e2k. e2. e0. i0."],
+      ["R+ it L+ it R- end L- it", "i2m. i2. i3d i3+d i1d e1+d e0k. i0."],
+      ["R+ it R- it L+ end L- it", "i2m. i2. i0. i0. i1d e1+d e0k. i0."],
+      ["away R+ it L+ end L- end R- it", "a0. a2m. i2. i3d e3+d e2k. e2. e0. i0."],
+      ["away R+ it L+ it R- end L- it", "a0. a2m. i2. i3d i3+d i1d e1+d e0k. i0."],
+      ["R+ away L+ away L- away R- away", "i2m. a2. a3. a3. a2k.? a2. a0. a0."],
+      ["R+ away L+ away R- away L- away", "i2m. a2. a3. a3. a1. a1. a0k.? a0."],
+      ["L+ end F+ L- it Fx it", "i1d e1+d fvd e0k. i0. fx. i0."],
+      ["L+ end F+ Fx L- it", "i1d e1+d fvd fxd e0k. i0."],
+      ["L+ end F+ F- L- it", "i1d e1+d fvd f^k.? e0k. i0."],
+      ["L+ it F+ it Fx end L- it", "i1d i1+d fvd i1+d fxd e1+d e0k. i0."],
+      ["L+ it F+ end L- it Fx it", "i1d i1+d fvd e1+d e0k. i0. fx. i0."],
+      ["F+ it L+ it Fx end L- it", "fv. i0. i1d i1+d fxd e1+d e0k. i0."],
+      ["F+ it L+ end L- it Fx it", "fv. i0. i1d e1+d e0k. i0. fx. i0."],
+      ["L+ it F+ it F- end L- it", "i1d i1+d fvd i1+d f^k.? e1. e0k. i0."],
+      ["L+ it F+ end L- it F- it", "i1d i1+d fvd e1+d e0k. i0. f^k.? i0."],
+      ["F+ it L+ it F- end L- it", "fv. i0. i1d i1+d f^k.? e1. e0k. i0."],
+      ["F+ it L+ end L- it F- it", "fv. i0. i1d e1+d e0k. i0. f^k.? i0."],
+      ["L+ it blur end L- it", "i1d i1+d wd e1+d e0k. i0."],
+      ["L+ it blur Lx it", "i1d i1+d wd -d i0."],
+      ["L+ it cancel end L- it", "i1d i1+d ix. e1. e0k. i0."],
+      ["L+ it gone away L- away back it", "i1d i1+d -d a1+d a0. a0. -. i0."],
+      ["L+ it script end L- it", "i1d i1+d sk.! e1. e0k. i0."],
+      ["L+ ctrl Ls it", "i1d c1+d c0k.! i0."],
     ];
     const nexts = {
       "a click": (w, el) => w.click(el),
       "Enter": (w, el) => w.enter(el),
       "a click whose pointerdown the page cancelled": (w, el) => { w.send(el, "pointerdown", { buttons: 1 }); w.send(el, "pointerup", {}, el); },
     };
+    const play = async (dragged, steps, finger) => {
+      const w = await startWindow();
+      if (dragged === "corner") w.click(w.button);
+      // How far the drag came: both grow by 10 when it follows a move of 10px to the left and up.
+      const far = () => (dragged === "button"
+        ? [500 - parseFloat(w.button.style.left || "500"), 500 - parseFloat(w.button.style.top || "500")]
+        : [parseFloat(w.panel.style.width), parseFloat(w.panel.style.height)]);
+      w.boxes.set(w.button, { get left() { return 500 - far()[0]; }, get top() { return 500 - far()[1]; } });
+      w.boxes.set(w.panel, { get width() { return far()[0]; }, get height() { return far()[1]; } });
+      const follows = (move) => {
+        const [x, y] = far();
+        move();
+        return far()[0] === x + 10 && far()[1] === y + 10;
+      };
+      const places = { i: w[dragged], p: w.page, c: w.control, o: w.root, w: w.win };
+      const letter = (el) => Object.keys(places).find((name) => places[name] === el);
+      const got = []; // the events of one step, as the window sees them first
+      for (const type of ["pointerdown", "pointerup", "pointercancel", "mousedown", "mousemove", "mouseup", "contextmenu", "click", "blur"]) {
+        w.win.addEventListener(type, (e) => got.push(e), true);
+      }
+      let gone = false;
+      let at = "it";
+      const el = (where) => {
+        if (where === "it") return !gone && w.isOpen() === (dragged === "corner") ? w[dragged] : w.page;
+        return { page: w.page, ctrl: w.control, out: w.root }[where];
+      };
+      const move = () => w.move(el(at), w.mouse.clientX - 10, w.mouse.clientY - 10);
+      let fingerOn;
+      const touch = { pointerType: "touch" };
+      const does = {
+        "L+": () => w.down(el(at)),
+        "L-": () => w.up(el(at), 0, at !== "out" && !gone),
+        Lx: () => { w.mouse.buttons &= ~1; },
+        "R+": () => { w.down(el(at), 2); does.menu(); },
+        "R-": () => w.up(el(at), 2),
+        Rx: () => { w.mouse.buttons &= ~2; },
+        "F+": () => { fingerOn = el(finger); w.send(fingerOn, "pointerdown", { ...touch, buttons: 1 }); },
+        Fx: () => w.send(fingerOn, "pointercancel", touch),
+        "F-": () => {
+          w.send(fingerOn, "pointerup", touch);
+          w.send(fingerOn, "mousemove", { clientX: 0, clientY: 0 });
+          w.send(fingerOn, "mousedown", { buttons: 1, clientX: 0, clientY: 0 });
+          w.send(fingerOn, "mouseup", { clientX: 0, clientY: 0 }, fingerOn);
+        },
+        menu: () => w.send(el(at), "contextmenu", { ...w.mouse }),
+        blur: () => w.send(w.win, "blur"),
+        cancel: () => w.send(el(at), "pointercancel"),
+        gone: () => { gone = true; },
+        back: () => { gone = false; },
+        script: () => w.send(w.isOpen() ? w.page : w.button, "click", { isTrusted: false }),
+        Ls: () => {
+          w.control.addEventListener("mouseup", () => w.dispatch(w.isOpen() ? w.page : w.button, "click", { isTrusted: false }));
+          does["L-"]();
+        },
+      };
+      const seen = steps.map((step) => {
+        got.length = 0;
+        const open = w.isOpen();
+        let followed = false;
+        if (does[step]) does[step]();
+        else { at = step; followed = follows(move); }
+        const [first] = got;
+        const has = (type) => got.some((e) => e.type === type);
+        let what = "-";
+        if (first) {
+          what = first.isTrusted ? letter(first.on) : "s";
+          if (has("pointercancel")) what += "x";
+          else if (first.pointerType === "touch") what += has("pointerup") ? "^" : "v";
+          else if (first.isTrusted && first.type !== "blur") what += got.findLast((e) => e.type !== "click").buttons;
+          what += (has("contextmenu") ? "m" : "") + (has("click") ? "k" : "");
+        }
+        return { what: what + (followed ? "+" : ""), turned: w.isOpen() !== open };
+      });
+      // A next move with the main button down, as after a new press of it on the page.
+      const drags = () => follows(() => w.send(w.page, "mousemove", { buttons: 1, clientX: w.mouse.clientX - 10, clientY: w.mouse.clientY - 10 }));
+      return { w, seen, drags };
+    };
+    // Each step has an outcome, and no two rows have the same ones.
+    const doubtful = table.filter(([steps, outcome], i) => steps.split(" ").length !== outcome.split(" ").length ||
+      table.findIndex((row) => row[1] === outcome) !== i).map(([steps]) => `${steps}: outcomes are not its own`);
     for (const [name, dragged] of [["the round button", "button"], ["the corner of the window", "corner"]]) {
-      const wrong = [];
-      for (const [steps, expected] of table) {
-        for (const ends of steps.includes("end R+") ? ["it", "page"] : steps.includes("end") ? ["it", "page", "out"] : [""]) {
-          for (const finger of steps.includes("F") ? ["page", "it"] : ["page"]) {
+      const wrong = [...doubtful];
+      for (const [row, outcome] of table) {
+        const ends = row.includes("away") ? ["page", "ctrl"] : ["it", "page", "ctrl", "out"];
+        // No button and no finger of a person goes down outside of the browser.
+        const places = !/end|away/.test(row) ? [""] : /end [RF]\+/.test(row) ? ends.filter((end) => end !== "out") : ends;
+        for (const end of places) {
+          for (const finger of row.includes("F") ? ["page", "it"] : ["page"]) {
+            const steps = row.replace(/end|away/g, end).split(" ");
+            const counts = (finger === "page") === (dragged === "corner");
+            let turned = false;
+            const expected = outcome.split(" ").map((one) => {
+              let token = one.replace(/^[ea]/, end[0]).replace(/^f/, finger[0]).replace("?", counts ? "!" : "");
+              if (end === "out") token = token.replace(/^(o\d)k/, "$1");
+              if (turned) token = token.replace(/^i/, "p"); // the dragged element does not show any more
+              turned = turned || token.endsWith("!");
+              return token;
+            }).join(" ");
+            const seen = [];
+            for (let n = 1; n <= steps.length; n++) {
+              const { seen: all, drags } = await play(dragged, steps.slice(0, n), finger);
+              const last = all.at(-1);
+              seen.push(last.what + (drags() ? "d" : ".") + (last.turned ? "!" : ""));
+            }
+            const which = `${steps.join(" ")}${row.includes("F") ? ` (finger on ${finger})` : ""}`;
+            if (seen.join(" ") !== expected) wrong.push(`${which}: ${seen.join(" ")} and not ${expected}`);
             for (const [next, useIt] of Object.entries(nexts)) {
-              const w = await startWindow();
-              if (dragged === "corner") w.click(w.button);
-              // Both grow by 10 when the drag follows a move of 10px to the left and up.
-              const place = () => (dragged === "button"
-                ? [500 - parseFloat(w.button.style.left || "500"), 500 - parseFloat(w.button.style.top || "500")]
-                : [parseFloat(w.panel.style.width), parseFloat(w.panel.style.height)]);
-              w.boxes.set(w.button, { get left() { return 500 - place()[0]; }, get top() { return 500 - place()[1]; } });
-              w.boxes.set(w.panel, { get width() { return place()[0]; }, get height() { return place()[1]; } });
-              let at = "it";
-              // The dragged element, or the page when it does not show.
-              const el = (where) => (where === "it" && w.isOpen() === (dragged === "corner") ? w[dragged] : w.page);
-              let fingerOn = null;
-              let seen = "";
-              for (const step of steps.replaceAll("end", ends).split(" ")) {
-                const open = w.isOpen();
-                if (step === "L+") w.down(el(at));
-                if (step === "L-") w.up(el(at), 0, at !== "out");
-                if (step === "Lx") w.mouse.buttons = 0;
-                if (step === "R+") w.down(el(at), 2);
-                if (step === "R-") w.up(el(at), 2);
-                if (step === "F+") { fingerOn = el(finger); w.send(fingerOn, "pointerdown", { pointerType: "touch", buttons: 1 }); }
-                if (step === "Fx") w.send(fingerOn, "pointercancel", { pointerType: "touch" });
-                if (step === "F-") {
-                  w.send(fingerOn, "pointerup", { pointerType: "touch" });
-                  w.send(fingerOn, "mousemove mousedown mouseup", { clientX: 0, clientY: 0 }, fingerOn);
-                }
-                if (/^(?:it|page|out)$/.test(step)) {
-                  const [x, y] = place();
-                  at = step;
-                  w.move(el(at), w.mouse.clientX - 10, w.mouse.clientY - 10);
-                  const by = `${place()[0] - x} ${place()[1] - y}`;
-                  seen += by === "10 10" ? "+" : by === "0 0" ? "-" : "?";
-                }
-                if (w.isOpen() !== open) seen += "!";
-              }
+              const { w } = await play(dragged, steps, finger);
               const open = w.isOpen();
+              if (w.button.style.cursor) wrong.push(`${which}: the cursor stays`);
               useIt(w, open ? w.page : w.button);
-              const counts = (finger === "page") === (dragged === "corner");
-              if (seen !== (counts ? expected : expected.replace("!", "")) || w.isOpen() === open) {
-                wrong.push(`${steps}${ends && `, end = ${ends}`}, finger on ${finger}, then ${next}: ${seen}${w.isOpen() === open ? " and no change" : ""}`);
-              }
+              if (w.isOpen() === open) wrong.push(`${which}, then ${next}: no change`);
             }
           }
         }
       }
-      check(`drag: ${name} follows the main button of the mouse only, the click of its release changes nothing, the next one counts` +
+      check(`drag: ${name} follows the main button of the mouse only and until its release, the click of the release changes nothing, the next one counts` +
         (wrong.length ? `; ${wrong.length} wrong, the first ones: ${wrong.slice(0, 3).join("; ")}` : ""), wrong.length === 0);
     }
   }
@@ -1226,25 +1313,33 @@ async function main() {
     w.drag(w.corner, 100, 100, w.page);
     check("size: a drag of the corner starts from the drawn size, not from the wanted one",
       w.panel.style.width === "352px" && w.panel.style.height === "552px");
-    for (const mode of ["CSS1Compat", "BackCompat"]) {
-      w.setWindow(1000, 700, 15, mode);
-      w.drag(w.corner, -5000, -5000, w.page);
-      check(`size: it stops 48px below the browser window without its scrollbars (${mode})`,
-        w.panel.style.width === "937px" && w.panel.style.height === "637px");
-    }
   }
 
-  {
+  for (const [mode, width, height, bars, limit] of [
+    ["CSS1Compat", 1000, 700, 15, "937px 637px"],
+    ["BackCompat", 1100, 760, 20, "1032px 692px"],
+  ]) {
+    const w = await startWindow();
+    w.setWindow(width, height, bars, mode);
+    w.click(w.button);
+    w.boxes.set(w.panel, { width: 580, height: 460 });
+    w.drag(w.corner, -5000, -5000, w.page);
+    check(`size: a drag of the corner stops 48px below the browser window without its scrollbars (${mode})`,
+      `${w.panel.style.width} ${w.panel.style.height}` === limit);
+  }
+
+  for (const [mode, width, height, bars, limit, smaller] of [
+    ["CSS1Compat", 1000, 700, 15, "925px 625px", "725px 525px"],
+    ["BackCompat", 1100, 760, 20, "1020px 680px", "720px 520px"],
+  ]) {
     const w = await startWindow();
     const place = () => `${w.button.style.left} ${w.button.style.top}`;
-    for (const mode of ["CSS1Compat", "BackCompat"]) {
-      w.setWindow(1000, 700, 15, mode);
-      w.drag(w.button, 5000, 5000, w.button);
-      const limit = place();
-      w.setWindow(800, 600, 15, mode);
-      check(`drag: the round button stops at the scrollbars, and stays on the screen when the browser window gets smaller (${mode})`,
-        limit === "925px 625px" && place() === "725px 525px");
-    }
+    w.setWindow(width, height, bars, mode);
+    w.drag(w.button, 5000, 5000, w.button);
+    const first = place();
+    w.setWindow(800, 600, bars, mode);
+    check(`drag: the round button stops at the scrollbars, and stays on the screen when the browser window gets smaller (${mode})`,
+      first === limit && place() === smaller);
   }
 
   {

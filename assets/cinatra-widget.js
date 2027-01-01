@@ -1768,6 +1768,7 @@
   // ---------------------------------------------------------------------------
   function openWidget() {
     isOpen = true;
+    endDrag(); // the dragged part goes away
     circle.style.display = 'none';
     setWidgetSize();
     cwWidget.style.display = 'block';
@@ -1777,6 +1778,7 @@
 
   function collapseWidget() {
     isOpen = false;
+    endDrag();
     cwWidget.style.display = 'none';
     placePanel('', '', '', '');
     circle.style.display = '';
@@ -1855,7 +1857,18 @@
     resizeStartPanelH = box.height;
   });
 
+  // The end of both drags. The capture phase sees each move and each release, also one that a
+  // control of the page stops. A release that the page never gets (outside of the browser, above
+  // a frame, taken by a menu) shows at the next move, which comes without the main button.
+  function endDrag() {
+    circleDragging = false;
+    resizeDragging = false;
+    circle.style.cursor = '';
+  }
+
   document.addEventListener('mousemove', function(e) {
+    if (!circleDragging && !resizeDragging) return;
+    if (!(e.buttons & 1)) { endDrag(); return; }
     if (circleDragging) {
       var dx = e.clientX - circleDragStartX;
       var dy = e.clientY - circleDragStartY;
@@ -1877,16 +1890,15 @@
     currentWidth = Math.max(320, Math.min(windowSize().width - 48, resizeStartWidth + dw));
     currentPanelHeight = Math.max(MIN_PANEL_HEIGHT, Math.min(maxPanelHeight(), resizeStartPanelH + dh));
     setWidgetSize();
-  });
+  }, true);
 
   document.addEventListener('mouseup', function(e) {
     if (e.buttons & 1) return; // another button went up, the main button still drags
-    if (circleDragging) {
-      circleDragging = false;
-      circle.style.cursor = '';
-    }
-    resizeDragging = false;
-  });
+    endDrag();
+  }, true);
+  document.addEventListener('pointercancel', function(e) {
+    if (pointerOf(e) === 'mouse') endDrag();
+  }, true);
 
   // Synchronous mount construction is complete: mark mounted (this hides the
   // fallback chrome). Set LAST so any throw above leaves the fallback visible.
