@@ -801,6 +801,53 @@
   function endsPressOf(e) { return e.isTrusted ? releasing : ''; }
 
   // ---------------------------------------------------------------------------
+  // Drags: one way for the round button and for the resize corner.
+  //
+  // The pointer is captured, so its moves and its release come to the page from any place, also
+  // from above a frame. The drag follows this pointer only: the mouse events that follow the tap
+  // of a finger do not reach it. A finger drags nothing. The capture phase sees each event, also
+  // one that a control of the page stops. A release that the page never gets (taken by a dialog
+  // or a menu) shows at the next move, which comes without the main button, or at the next press.
+  // ---------------------------------------------------------------------------
+  var drag = null; // { el, id, x, y, move }
+  var afterLostRelease = false; // the press of the mouse that came last, see onPress()
+
+  // The main button goes down: a pointerdown, or a pointermove while another button is down.
+  function isMainPress(e) { return e.button === 0 && !!(e.buttons & 1); }
+
+  function makeDraggable(el, press, move) {
+    function onDown(e) {
+      if (!e.isTrusted) return; // sent by a script: there is no pointer to capture
+      if (!isMainPress(e) || pointerOf(e) !== 'mouse' || afterLostRelease) return;
+      press();
+      el.setPointerCapture(e.pointerId);
+      drag = { el: el, id: e.pointerId, x: e.clientX, y: e.clientY, move: move };
+    }
+    el.addEventListener('pointerdown', onDown);
+    el.addEventListener('pointermove', onDown);
+    // The press selects no text and does not move the focus.
+    el.addEventListener('mousedown', function(e) { e.preventDefault(); });
+  }
+
+  function endDrag() {
+    if (!drag) return;
+    var ended = drag;
+    drag = null;
+    circle.style.cursor = '';
+    // Another button can still be down. Without this, its events go to the dragged element.
+    if (ended.el.hasPointerCapture(ended.id)) ended.el.releasePointerCapture(ended.id);
+  }
+
+  function onDrag(e) {
+    if (!drag || e.pointerId !== drag.id || isMainPress(e)) return; // a new press: see onPress()
+    if (e.type !== 'pointermove' || !(e.buttons & 1)) { endDrag(); return; }
+    drag.move(Math.round(e.clientX - drag.x), Math.round(e.clientY - drag.y));
+  }
+  document.addEventListener('pointermove', onDrag, true);
+  document.addEventListener('pointerup', onDrag, true);
+  document.addEventListener('pointercancel', onDrag, true);
+
+  // ---------------------------------------------------------------------------
   // Circle drag-to-reposition (session-only, no persistence)
   // ---------------------------------------------------------------------------
   function applyCirclePos(left, top) {
@@ -816,28 +863,30 @@
     return { left: left, top: top };
   }
 
-  var circleDragging = false;
-  var circleDragStartX = 0, circleDragStartY = 0;
   var circleDragStartLeft = 0, circleDragStartTop = 0;
   var circleDragMoved = false;
+  var circlePlace = null; // where the person left the button; null: the style sheet holds its place
   var CIRCLE_DRAG_THRESHOLD = 4;
 
-  circle.addEventListener('mousedown', function(e) {
-    e.preventDefault();
-    if (e.button !== 0) return; // another button during a drag leaves the drag as it is
+  makeDraggable(circle, function() {
     var rect = circle.getBoundingClientRect();
-    circleDragStartX = e.clientX;
-    circleDragStartY = e.clientY;
     circleDragStartLeft = rect.left;
     circleDragStartTop = rect.top;
-    circleDragging = true;
-    circleDragMoved = false;
+  }, function(dx, dy) {
+    if (!circleDragMoved && (Math.abs(dx) >= CIRCLE_DRAG_THRESHOLD || Math.abs(dy) >= CIRCLE_DRAG_THRESHOLD)) {
+      circleDragMoved = true;
+      circle.style.cursor = 'grabbing';
+    }
+    if (!circleDragMoved) return;
+    circlePlace = clampCirclePos(circleDragStartLeft + dx, circleDragStartTop + dy);
+    applyCirclePos(circlePlace.left, circlePlace.top);
   });
 
-  // A dragged button stays on the screen when the browser window becomes smaller.
+  // A dragged button stays on the screen when the browser window becomes smaller, also by an
+  // on-screen keyboard, and goes back to its place when the window gets its size back.
   window.addEventListener('resize', function() {
-    if (!circle.style.left) return; // not dragged: the style sheet holds its place
-    var pos = clampCirclePos(parseFloat(circle.style.left), parseFloat(circle.style.top));
+    if (!circlePlace) return;
+    var pos = clampCirclePos(circlePlace.left, circlePlace.top);
     applyCirclePos(pos.left, pos.top);
   });
 
@@ -1822,15 +1871,20 @@
   }
   var pressedOnWidget = { mouse: false, touch: false };
   function onPress(e) {
+    if (e.type === 'pointermove' && !isMainPress(e)) return;
     var pointer = pointerOf(e);
-    if (!pointer || (e.type === 'mousedown' && e.button !== 0)) return;
     pressedOnWidget[pointer] = isOnWidget(e);
-    if (pointer === 'mouse') { circleDragMoved = false; endDrag(); }
+    if (pointer !== 'mouse') return;
+    circleDragMoved = false;
+    // The release of a drag got lost, and the pointer can still be captured. Then this press goes
+    // to the dragged element from any place of the page, so it only ends the old drag.
+    afterLostRelease = !!drag;
+    if (drag) pressedOnWidget.mouse = false;
+    endDrag();
   }
-  // Both events: a page can cancel the pointerdown, and then no mousedown comes. The main button
-  // that goes down while another one is down sends no pointerdown.
+  // Both events: the main button that goes down while another one is down sends no pointerdown.
   document.addEventListener('pointerdown', onPress, true);
-  document.addEventListener('mousedown', onPress, true);
+  document.addEventListener('pointermove', onPress, true);
 
   document.addEventListener('click', function(e) {
     if (!isOpen || isOnWidget(e) || pressedOnWidget[endsPressOf(e)]) return;
@@ -1842,65 +1896,21 @@
   // manual drag pins the height (disables the iframe-driven auto-grow). The drag
   // starts from the size on the screen, which can be smaller than the wanted size.
   // ---------------------------------------------------------------------------
-  var resizeDragging = false;
-  var resizeStartX = 0, resizeStartY = 0;
   var resizeStartWidth = 0, resizeStartPanelH = 0;
 
-  resizeEl.addEventListener('mousedown', function(e) {
-    e.preventDefault();
-    e.stopPropagation();
-    if (e.button !== 0) return; // as on the round button
-    resizeDragging = true;
-    resizeStartX = e.clientX;
-    resizeStartY = e.clientY;
+  makeDraggable(resizeEl, function() {
     var box = cwWidget.getBoundingClientRect();
     resizeStartWidth = box.width;
     resizeStartPanelH = box.height;
-  });
-
-  // The end of both drags. The capture phase sees each move and each release, also one that a
-  // control of the page stops. A release that the page never gets (outside of the browser, above
-  // a frame, taken by a menu) shows at the next move, which comes without the main button, or
-  // at the next press.
-  function endDrag() {
-    circleDragging = false;
-    resizeDragging = false;
-    circle.style.cursor = '';
-  }
-
-  document.addEventListener('mousemove', function(e) {
-    if (!circleDragging && !resizeDragging) return;
-    if (!(e.buttons & 1)) { endDrag(); return; }
-    if (circleDragging) {
-      var dx = e.clientX - circleDragStartX;
-      var dy = e.clientY - circleDragStartY;
-      if (!circleDragMoved && (Math.abs(dx) >= CIRCLE_DRAG_THRESHOLD || Math.abs(dy) >= CIRCLE_DRAG_THRESHOLD)) {
-        circleDragMoved = true;
-        circle.style.cursor = 'grabbing';
-      }
-      if (circleDragMoved) {
-        var newLeft = circleDragStartLeft + dx;
-        var newTop = circleDragStartTop + dy;
-        var clamped = clampCirclePos(newLeft, newTop);
-        applyCirclePos(clamped.left, clamped.top);
-      }
-    }
-    if (!resizeDragging) return;
-    var dw = resizeStartX - e.clientX; // drag left = wider
-    var dh = resizeStartY - e.clientY; // drag up = taller
+  }, function(dx, dy) {
     userResizedPanel = true;
-    currentWidth = Math.max(320, Math.min(windowSize().width - 48, resizeStartWidth + dw));
-    currentPanelHeight = Math.max(MIN_PANEL_HEIGHT, Math.min(maxPanelHeight(), resizeStartPanelH + dh));
+    // Left is wider, up is taller.
+    currentWidth = Math.max(320, Math.min(windowSize().width - 48, resizeStartWidth - dx));
+    currentPanelHeight = Math.max(MIN_PANEL_HEIGHT, Math.min(maxPanelHeight(), resizeStartPanelH - dy));
     setWidgetSize();
-  }, true);
-
-  document.addEventListener('mouseup', function(e) {
-    if (e.buttons & 1) return; // another button went up, the main button still drags
-    endDrag();
-  }, true);
-  document.addEventListener('pointercancel', function(e) {
-    if (pointerOf(e) === 'mouse') endDrag();
-  }, true);
+  });
+  // The mousedown of the corner does not reach the page.
+  resizeEl.addEventListener('mousedown', function(e) { e.stopPropagation(); });
 
   // Synchronous mount construction is complete: mark mounted (this hides the
   // fallback chrome). Set LAST so any throw above leaves the fallback visible.
