@@ -148,6 +148,7 @@ function makeEnv(fetchImpl, sharedRoot, captured, configOverrides, windowOverrid
     createElementNS() { return makeStubEl(false, "svg"); },
     querySelector() { return null; },
     addEventListener() {},
+    documentElement: { clientWidth: 1280, clientHeight: 800 },
     head: makeStubEl(),
     body: makeStubEl(),
     readyState: "complete",
@@ -490,19 +491,19 @@ async function main() {
 
     // (7) resize: an in-range height ABOVE the panel cap is CLAMPED (not trusted);
     //     a height OVER the schema max is REJECTED. maxPanelHeight() ==
-    //     innerHeight(800) - 120 == 680; RESIZE_MAX_HEIGHT == 20000.
+    //     window height (800) - 48 == 752; RESIZE_MAX_HEIGHT == 20000.
     const cwWidget = captured.byClass["cw-widget"];
     deliverToWindow({ origin: INSTANCE_ORIGIN, source: frameWin, data: { type: "cinatra.embed.resize", protocolVersion: 2, correlationId, seq: 1, height: 5000 } });
     await flush();
     const clampedH = cwWidget && parseInt(String(cwWidget.style.height || "0"), 10);
-    check("bridge: in-range resize height above the cap is CLAMPED (<= 680px)", typeof clampedH === "number" && clampedH > 0 && clampedH <= 680);
+    check("bridge: in-range resize height above the cap is CLAMPED (752px)", clampedH === 752);
     deliverToWindow({ origin: INSTANCE_ORIGIN, source: frameWin, data: { type: "cinatra.embed.resize", protocolVersion: 2, correlationId, seq: 2, height: 999999 } });
     await flush();
     const afterOverMax = cwWidget && parseInt(String(cwWidget.style.height || "0"), 10);
     check("bridge: over-schema-max resize height (>20000) is REJECTED (height unchanged)", afterOverMax === clampedH);
     // The panel FLOOR: a reported height below it is RAISED to the floor, never
     //     honoured below it. MIN_PANEL_HEIGHT == 460, the height the panel opens
-    //     at; 100 + the 46px header is far below it.
+    //     at; 100 and the 55px around the frame are far below it.
     deliverToWindow({ origin: INSTANCE_ORIGIN, source: frameWin, data: { type: "cinatra.embed.resize", protocolVersion: 2, correlationId, seq: 3, height: 100 } });
     await flush();
     const flooredH = cwWidget && parseInt(String(cwWidget.style.height || "0"), 10);
@@ -520,8 +521,8 @@ async function main() {
     deliverToWindow({ origin: INSTANCE_ORIGIN, source: frameWin, data: { type: "cinatra.embed.resize", protocolVersion: 2, correlationId, seq: 4, height: 500 } });
     await flush();
     check(
-      "bridge: an unknown uplink with a high seq does NOT starve the gate (a later valid uplink still lands, 500 + 46px header)",
-      parseInt(String(cwWidget.style.height || "0"), 10) === 546,
+      "bridge: an unknown uplink with a high seq does NOT starve the gate (a later valid uplink still lands, 500 and the 55px around the frame)",
+      parseInt(String(cwWidget.style.height || "0"), 10) === 555,
     );
 
     // (9) The whole drive stayed offline and popup-free.
@@ -819,7 +820,7 @@ async function main() {
     await flush();
     const after = cwWidget && parseInt(String(cwWidget.style.height || "0"), 10);
     check("inbound: a PORT uplink carrying a bearer is DROPPED (the clean one before it still applied)",
-      clean === 680 && after === 680);
+      clean === 752 && after === 752);
   }
 
   // -------------------------------------------------------------------------
@@ -925,15 +926,15 @@ async function main() {
     port._fromIframe({ type: "cinatra.embed.resize", protocolVersion: 2, correlationId, seq: 1, height: 5000 });
     await flush();
     const clampedH = cwWidget && parseInt(String(cwWidget.style.height || "0"), 10);
-    check("§12b: a PORT-delivered uplink is handled (resize clamped to 680px)", clampedH === 680);
+    check("§12b: a PORT-delivered uplink is handled (resize clamped to 752px)", clampedH === 752);
 
     // (3) A WINDOW-delivered uplink in PORT mode is IGNORED (no transport split):
     //     height 100 would clamp to MIN_PANEL_HEIGHT (460) if wrongly processed;
-    //     it stays 680 because the window path is inert once a port is bound.
+    //     it stays 752 because the window path is inert once a port is bound.
     deliverToWindow({ origin: INSTANCE_ORIGIN, source: frameWin, data: { type: "cinatra.embed.resize", protocolVersion: 2, correlationId, seq: 2, height: 100 } });
     await flush();
     const afterWindowUplink = cwWidget && parseInt(String(cwWidget.style.height || "0"), 10);
-    check("§12b: a WINDOW-delivered uplink in PORT mode is IGNORED (height unchanged)", afterWindowUplink === 680);
+    check("§12b: a WINDOW-delivered uplink in PORT mode is IGNORED (height unchanged)", afterWindowUplink === 752);
 
     // (4) A REPLAYED READY (same nonce, even with a fresh port) is IGNORED on the
     //     port transport too: the replay can neither draw a second context nor
@@ -995,6 +996,366 @@ async function main() {
     check("instance id: 200 characters are sent", String(await sentWith(longest, longest)) === longest);
     check("instance id: one that is too long at the send is not sent", (await sentWith("i1", "i".repeat(201))).length === 0);
     check("instance id: a number is sent as text", (await sentWith(42, 42))[0] === "42");
+  }
+
+  // -------------------------------------------------------------------------
+  // THE WINDOW AND THE ROUND BUTTON: the script runs on the stubs, and each check sends it
+  // the events of a browser. An event goes from the window down to its target and back up,
+  // and a timer of the script runs after the whole release (its events come in one task).
+  // The stubs have no layout: `boxes` holds the box that an element reports.
+  // -------------------------------------------------------------------------
+  const startWindow = async (visualViewport) => {
+    const captured = newCaptured();
+    const env = makeEnv(() => Promise.resolve({ ok: true, status: 200 }), undefined, captured);
+    const { document: doc, window: win } = env.sandbox;
+    const listeners = [];
+    const listen = (target) => {
+      target.addEventListener = (type, handler, capture) => listeners.push({ target, type, handler, capture: capture === true });
+    };
+    const boxes = new Map();
+    const focus = []; // each focus() of the script: the element and its `focusVisible`
+    const create = doc.createElement;
+    doc.createElement = (tag) => {
+      const el = create(tag);
+      listen(el);
+      el.focus = (options) => focus.push([el, options && options.focusVisible]);
+      el.getBoundingClientRect = () => ({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0, ...boxes.get(el) });
+      return el;
+    };
+    [doc, win].forEach(listen);
+    if (visualViewport) { listen(visualViewport); win.visualViewport = visualViewport; }
+    const timers = [];
+    env.sandbox.setTimeout = (run) => timers.push(run);
+    vm.runInNewContext(WIDGET_SRC, env.sandbox, { filename: "cinatra-widget.js" });
+    await flush();
+
+    const pathOf = (target) => {
+      if (target === win || target === visualViewport) return [target];
+      const path = [];
+      for (let at = target; at; at = at.parentNode) path.push(at);
+      if (path.includes(env.rootEl.shadowRoot)) path.push(env.rootEl);
+      return [...path, doc, win];
+    };
+    const dispatch = (target, type, init) => {
+      const path = pathOf(target);
+      let stopped = false;
+      const e = {
+        type, isTrusted: true, button: 0, buttons: 0, ...(type.startsWith("pointer") && { pointerType: "mouse" }), ...init,
+        on: target, composedPath: () => path, preventDefault() {}, stopPropagation() { stopped = true; },
+      };
+      for (const capture of [true, false]) {
+        for (const at of capture ? [...path].reverse() : path) {
+          if (stopped) return;
+          for (const l of listeners) if (l.target === at && l.type === type && l.capture === capture) l.handler(e);
+        }
+      }
+    };
+    // One task of the browser: the events `types` on `target`, and then a click on `clicked`.
+    const send = (target, types, init, clicked) => {
+      for (const type of types.split(" ")) dispatch(target, type, init);
+      if (clicked) dispatch(clicked, "click", { detail: 1 });
+      for (const run of timers.splice(0)) run();
+    };
+    // The mouse. The first button that goes down sends a pointerdown and the last one that goes up
+    // a pointerup; any other one sends a pointermove. The click of the main button goes to the
+    // pressed element, or to the body when the release is on another one.
+    const mouse = { buttons: 0, clientX: 0, clientY: 0 };
+    let pressed = null;
+    const down = (el, button = 0) => {
+      const type = mouse.buttons ? "pointermove" : "pointerdown";
+      mouse.buttons |= button ? 2 : 1;
+      if (!button) pressed = el;
+      send(el, `${type} mousedown`, { ...mouse, button });
+    };
+    const up = (el, button = 0, clicks = !button) => {
+      mouse.buttons &= button ? ~2 : ~1;
+      send(el, `${mouse.buttons ? "pointermove" : "pointerup"} mouseup`, { ...mouse, button }, clicks && (el === pressed ? el : doc.body));
+    };
+    const move = (el, clientX, clientY) => {
+      Object.assign(mouse, { clientX, clientY });
+      send(el, "pointermove mousemove", { ...mouse, button: -1 });
+    };
+    // The page: a part of it, and a control that lets no event out.
+    const [page, control] = ["p", "button"].map((tag) => doc.body.appendChild(doc.createElement(tag)));
+    for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel", "mousedown", "mousemove", "mouseup", "contextmenu", "click"]) {
+      control.addEventListener(type, (e) => e.stopPropagation());
+    }
+    const { "cw-circle": button, "cw-widget": panel, "cw-close": close, "cw-resize": corner } = captured.byClass;
+    return {
+      win, root: doc.documentElement, page, control, button, panel, close, corner, boxes, focus, dispatch, send, mouse, down, up, move,
+      click: (el) => { down(el); up(el); },
+      enter: (el) => send(el, "click", { detail: 0 }),
+      drag: (el, x, y, end) => { Object.assign(mouse, { clientX: 0, clientY: 0 }); down(el); move(end, x, y); up(end); },
+      // The size of the browser window, and the space that its scrollbars take.
+      setWindow: (width, height, bars = 0, compatMode = "CSS1Compat") => {
+        doc.compatMode = compatMode;
+        const [view, other] = compatMode === "BackCompat" ? [doc.body, doc.documentElement] : [doc.documentElement, doc.body];
+        Object.assign(win, { innerWidth: width, innerHeight: height });
+        Object.assign(view, { clientWidth: width - bars, clientHeight: height - bars });
+        Object.assign(other, { clientWidth: width, clientHeight: 9000 }); // as high as the whole page
+        send(win, "resize");
+      },
+      isOpen: () => panel.style.display !== "none",
+      // "window" or "button": the one that shows.
+      shows: () => [["window", panel], ["button", button]].filter(([, el]) => el.style.display !== "none").map(([name]) => name).join(" and "),
+    };
+  };
+
+  {
+    const w = await startWindow();
+    const seen = [w.shows()];
+    for (const step of [() => w.click(w.button), () => w.click(w.close), () => w.enter(w.button), () => w.enter(w.close)]) { step(); seen.push(w.shows()); }
+    check("window: the open window takes the place of the round button, and its close control brings the button back",
+      seen.join() === "button,window,button,window,button");
+    const expected = [[w.close, false], [w.button, false], [w.close, true], [w.button, true]];
+    check("focus: it goes to the close control on opening and to the round button on closing, with the ring after a key and without it after the mouse",
+      w.focus.length === 4 && expected.every(([el, ring], i) => w.focus[i][0] === el && w.focus[i][1] === ring));
+  }
+
+  {
+    const w = await startWindow();
+    let got = 0;
+    w.control.addEventListener("click", () => { got++; });
+    w.click(w.button);
+    w.click(w.control);
+    check("window: a click on a control of the page that stops its click closes the window, and the control gets it", !w.isOpen() && got === 1);
+  }
+
+  {
+    // One table for the drag of the round button and of the corner: the orders in which the main
+    // button (L) and the right button (R) of the mouse and a finger (F) go down (+) and up (-),
+    // and what else can happen in a drag. Each step has an outcome in the second column.
+    //
+    // Steps. "it", "page", "ctrl", "out": the mouse moves by 10px, to the dragged element, to the
+    // page, to a control of the page that stops each event, or out of the browser. "end" is each
+    // of the four in turn, "away" is "page" and "ctrl". Lx, Rx: a release that the page does not
+    // get. Fx: the finger goes up without a tap. "cancel": the browser cancels the mouse pointer.
+    // "gone", "back": the widget leaves the page and comes back. "script": a script of the page
+    // clicks, and the other part shows. Ls: a script does that while the main button goes up.
+    //
+    // Outcomes. First what the page got: the place (i, p, c, o; e for "end", a for "away", f for
+    // the finger, w for the window) and the buttons that are down, or "v", "x", "^" for a pointer
+    // that comes down, is cancelled, goes up, "m" for a menu, "k" for a click; "-" is no event.
+    // Then "+" when the element followed this move by 10px. Then "d" when it would follow a next
+    // move with the main button, "." when not. "!" is the other part shows now, "?" the same, but
+    // for the corner after a click on the page and for the round button after a tap on it only.
+    // Each "L-" sends a click here; Chrome sends none after a right button that went up.
+    const table = [
+      ["L+ end L- it", "i1d e1+d e0k. i0."],
+      ["L+ end Lx it", "i1d e1+d -d i0."],
+      ["L+ menu Lx it", "i1d i1md -d i0."],
+      ["L+ away Lx L+ away L- it", "i1d a1+d -d a1. a1. a0k.? i0."],
+      ["away L+ it L-", "a0. a1. i1. i0k.?"],
+      ["L+ end L- it R+ it R- it", "i1d e1+d e0k. i0. i2m. i2. i0. i0."],
+      ["L+ it R+ end L- end R- it", "i1d i1+d i3md e3+d e2k. e2. e0. i0."],
+      ["L+ away R+ end L- end R- it", "i1d a1+d a3md e3+d e2k. e2. e0. i0."],
+      ["L+ it R+ it R- end L- it", "i1d i1+d i3md i3+d i1d e1+d e0k. i0."],
+      ["L+ away R+ away R- end L- it", "i1d a1+d a3md a3+d a1d e1+d e0k. i0."],
+      ["L+ end R+ L- it R- it", "i1d e1+d e3md e2k. i2. i0. i0."],
+      ["L+ end R+ R- L- it", "i1d e1+d e3md e1d e0k. i0."],
+      ["L+ it R+ Lx it R- it", "i1d i1+d i3md -d i2. i0. i0."],
+      ["L+ it R+ it Rx end L- it", "i1d i1+d i3md i3+d -d e1+d e0k. i0."],
+      ["R+ it L+ end L- end R- it", "i2m. i2. i3d e3+d e2k. e2. e0. i0."],
+      ["R+ it L+ it R- end L- it", "i2m. i2. i3d i3+d i1d e1+d e0k. i0."],
+      ["R+ it R- it L+ end L- it", "i2m. i2. i0. i0. i1d e1+d e0k. i0."],
+      ["away R+ it L+ end L- end R- it", "a0. a2m. i2. i3d e3+d e2k. e2. e0. i0."],
+      ["away R+ it L+ it R- end L- it", "a0. a2m. i2. i3d i3+d i1d e1+d e0k. i0."],
+      ["R+ away L+ away L- away R- away", "i2m. a2. a3. a3. a2k.? a2. a0. a0."],
+      ["R+ away L+ away R- away L- away", "i2m. a2. a3. a3. a1. a1. a0k.? a0."],
+      ["L+ end F+ L- it Fx it", "i1d e1+d fvd e0k. i0. fx. i0."],
+      ["L+ end F+ Fx L- it", "i1d e1+d fvd fxd e0k. i0."],
+      ["L+ end F+ F- L- it", "i1d e1+d fvd f^k.? e0k. i0."],
+      ["L+ it F+ it Fx end L- it", "i1d i1+d fvd i1+d fxd e1+d e0k. i0."],
+      ["L+ it F+ end L- it Fx it", "i1d i1+d fvd e1+d e0k. i0. fx. i0."],
+      ["F+ it L+ it Fx end L- it", "fv. i0. i1d i1+d fxd e1+d e0k. i0."],
+      ["F+ it L+ end L- it Fx it", "fv. i0. i1d e1+d e0k. i0. fx. i0."],
+      ["L+ it F+ it F- end L- it", "i1d i1+d fvd i1+d f^k.? e1. e0k. i0."],
+      ["L+ it F+ end L- it F- it", "i1d i1+d fvd e1+d e0k. i0. f^k.? i0."],
+      ["F+ it L+ it F- end L- it", "fv. i0. i1d i1+d f^k.? e1. e0k. i0."],
+      ["F+ it L+ end L- it F- it", "fv. i0. i1d e1+d e0k. i0. f^k.? i0."],
+      ["L+ it blur end L- it", "i1d i1+d wd e1+d e0k. i0."],
+      ["L+ it blur Lx it", "i1d i1+d wd -d i0."],
+      ["L+ it cancel end L- it", "i1d i1+d ix. e1. e0k. i0."],
+      ["L+ it gone away L- away back it", "i1d i1+d -d a1+d a0. a0. -. i0."],
+      ["L+ it script end L- it", "i1d i1+d sk.! e1. e0k. i0."],
+      ["L+ ctrl Ls it", "i1d c1+d c0k.! i0."],
+    ];
+    const nexts = {
+      "a click": (w, el) => w.click(el),
+      "Enter": (w, el) => w.enter(el),
+      "a click whose pointerdown the page cancelled": (w, el) => { w.send(el, "pointerdown", { buttons: 1 }); w.send(el, "pointerup", {}, el); },
+    };
+    const play = async (dragged, steps, finger) => {
+      const w = await startWindow();
+      if (dragged === "corner") w.click(w.button);
+      // How far the drag came: both grow by 10 when it follows a move of 10px to the left and up.
+      const far = () => (dragged === "button"
+        ? [500 - parseFloat(w.button.style.left || "500"), 500 - parseFloat(w.button.style.top || "500")]
+        : [parseFloat(w.panel.style.width), parseFloat(w.panel.style.height)]);
+      w.boxes.set(w.button, { get left() { return 500 - far()[0]; }, get top() { return 500 - far()[1]; } });
+      w.boxes.set(w.panel, { get width() { return far()[0]; }, get height() { return far()[1]; } });
+      const follows = (move) => {
+        const [x, y] = far();
+        move();
+        return far()[0] === x + 10 && far()[1] === y + 10;
+      };
+      const places = { i: w[dragged], p: w.page, c: w.control, o: w.root, w: w.win };
+      const letter = (el) => Object.keys(places).find((name) => places[name] === el);
+      const got = []; // the events of one step, as the window sees them first
+      for (const type of ["pointerdown", "pointerup", "pointercancel", "mousedown", "mousemove", "mouseup", "contextmenu", "click", "blur"]) {
+        w.win.addEventListener(type, (e) => got.push(e), true);
+      }
+      let gone = false;
+      let at = "it";
+      const el = (where) => {
+        if (where === "it") return !gone && w.isOpen() === (dragged === "corner") ? w[dragged] : w.page;
+        return { page: w.page, ctrl: w.control, out: w.root }[where];
+      };
+      const move = () => w.move(el(at), w.mouse.clientX - 10, w.mouse.clientY - 10);
+      let fingerOn;
+      const touch = { pointerType: "touch" };
+      const does = {
+        "L+": () => w.down(el(at)),
+        "L-": () => w.up(el(at), 0, at !== "out" && !gone),
+        Lx: () => { w.mouse.buttons &= ~1; },
+        "R+": () => { w.down(el(at), 2); does.menu(); },
+        "R-": () => w.up(el(at), 2),
+        Rx: () => { w.mouse.buttons &= ~2; },
+        "F+": () => { fingerOn = el(finger); w.send(fingerOn, "pointerdown", { ...touch, buttons: 1 }); },
+        Fx: () => w.send(fingerOn, "pointercancel", touch),
+        "F-": () => {
+          w.send(fingerOn, "pointerup", touch);
+          w.send(fingerOn, "mousemove", { clientX: 0, clientY: 0 });
+          w.send(fingerOn, "mousedown", { buttons: 1, clientX: 0, clientY: 0 });
+          w.send(fingerOn, "mouseup", { clientX: 0, clientY: 0 }, fingerOn);
+        },
+        menu: () => w.send(el(at), "contextmenu", { ...w.mouse }),
+        blur: () => w.send(w.win, "blur"),
+        cancel: () => w.send(el(at), "pointercancel"),
+        gone: () => { gone = true; },
+        back: () => { gone = false; },
+        script: () => w.send(w.isOpen() ? w.page : w.button, "click", { isTrusted: false }),
+        Ls: () => {
+          w.control.addEventListener("mouseup", () => w.dispatch(w.isOpen() ? w.page : w.button, "click", { isTrusted: false }));
+          does["L-"]();
+        },
+      };
+      const seen = steps.map((step) => {
+        got.length = 0;
+        const open = w.isOpen();
+        let followed = false;
+        if (does[step]) does[step]();
+        else { at = step; followed = follows(move); }
+        const [first] = got;
+        const has = (type) => got.some((e) => e.type === type);
+        let what = "-";
+        if (first) {
+          what = first.isTrusted ? letter(first.on) : "s";
+          if (has("pointercancel")) what += "x";
+          else if (first.pointerType === "touch") what += has("pointerup") ? "^" : "v";
+          else if (first.isTrusted && first.type !== "blur") what += got.findLast((e) => e.type !== "click").buttons;
+          what += (has("contextmenu") ? "m" : "") + (has("click") ? "k" : "");
+        }
+        return { what: what + (followed ? "+" : ""), turned: w.isOpen() !== open };
+      });
+      // A move with the main button down, and no press before it: a press ends the old drag.
+      const drags = () => follows(() => w.send(w.page, "mousemove", { buttons: 1, clientX: w.mouse.clientX - 10, clientY: w.mouse.clientY - 10 }));
+      return { w, seen, drags };
+    };
+    // Each step has an outcome, and no two rows have the same ones.
+    const doubtful = table.filter(([steps, outcome], i) => steps.split(" ").length !== outcome.split(" ").length ||
+      table.findIndex((row) => row[1] === outcome) !== i).map(([steps]) => `${steps}: outcomes are not its own`);
+    for (const [name, dragged] of [["the round button", "button"], ["the corner of the window", "corner"]]) {
+      const wrong = [...doubtful];
+      for (const [row, outcome] of table) {
+        const ends = row.includes("away") ? ["page", "ctrl"] : ["it", "page", "ctrl", "out"];
+        // No button and no finger of a person goes down outside of the browser.
+        const places = !/end|away/.test(row) ? [""] : /end [RF]\+/.test(row) ? ends.filter((end) => end !== "out") : ends;
+        for (const end of places) {
+          for (const finger of row.includes("F") ? ["page", "it"] : ["page"]) {
+            const steps = row.replace(/end|away/g, end).split(" ");
+            const counts = (finger === "page") === (dragged === "corner");
+            let turned = false;
+            const expected = outcome.split(" ").map((one) => {
+              let token = one.replace(/^[ea]/, end[0]).replace(/^f/, finger[0]).replace("?", counts ? "!" : "");
+              if (end === "out") token = token.replace(/^(o\d)k/, "$1");
+              if (turned) token = token.replace(/^i/, "p"); // the dragged element does not show any more
+              turned = turned || token.endsWith("!");
+              return token;
+            }).join(" ");
+            const seen = [];
+            for (let n = 1; n <= steps.length; n++) {
+              const { seen: all, drags } = await play(dragged, steps.slice(0, n), finger);
+              const last = all.at(-1);
+              seen.push(last.what + (drags() ? "d" : ".") + (last.turned ? "!" : ""));
+            }
+            const which = `${steps.join(" ")}${row.includes("F") ? ` (finger on ${finger})` : ""}`;
+            if (seen.join(" ") !== expected) wrong.push(`${which}: ${seen.join(" ")} and not ${expected}`);
+            for (const [next, useIt] of Object.entries(nexts)) {
+              const { w } = await play(dragged, steps, finger);
+              const open = w.isOpen();
+              if (w.button.style.cursor) wrong.push(`${which}: the cursor stays`);
+              useIt(w, open ? w.page : w.button);
+              if (w.isOpen() === open) wrong.push(`${which}, then ${next}: no change`);
+            }
+          }
+        }
+      }
+      check(`drag: ${name} follows the main button of the mouse only and until its release, the click of the release changes nothing, the next one counts` +
+        (wrong.length ? `; ${wrong.length} wrong, the first ones: ${wrong.slice(0, 3).join("; ")}` : ""), wrong.length === 0);
+    }
+  }
+
+  {
+    const w = await startWindow();
+    w.click(w.button);
+    w.boxes.set(w.panel, { width: 452, height: 652 });
+    w.drag(w.corner, 100, 100, w.page);
+    check("size: a drag of the corner starts from the drawn size, not from the wanted one",
+      w.panel.style.width === "352px" && w.panel.style.height === "552px");
+  }
+
+  for (const [mode, width, height, bars, limit] of [
+    ["CSS1Compat", 1000, 700, 15, "937px 637px"],
+    ["BackCompat", 1100, 760, 20, "1032px 692px"],
+  ]) {
+    const w = await startWindow();
+    w.setWindow(width, height, bars, mode);
+    w.click(w.button);
+    w.boxes.set(w.panel, { width: 580, height: 460 });
+    w.drag(w.corner, -5000, -5000, w.page);
+    check(`size: a drag of the corner stops 48px below the browser window without its scrollbars (${mode})`,
+      `${w.panel.style.width} ${w.panel.style.height}` === limit);
+  }
+
+  for (const [mode, width, height, bars, limit, smaller] of [
+    ["CSS1Compat", 1000, 700, 15, "925px 625px", "725px 525px"],
+    ["BackCompat", 1100, 760, 20, "1020px 680px", "720px 520px"],
+  ]) {
+    const w = await startWindow();
+    const place = () => `${w.button.style.left} ${w.button.style.top}`;
+    w.setWindow(width, height, bars, mode);
+    w.drag(w.button, 5000, 5000, w.button);
+    const first = place();
+    w.setWindow(800, 600, bars, mode);
+    check(`drag: the round button stops at the scrollbars, and stays on the screen when the browser window gets smaller (${mode})`,
+      first === limit && place() === smaller);
+  }
+
+  {
+    // A phone of 360 by 740px. Its keyboard takes the lower 300px, then the part that shows
+    // moves down by 100px. The box stands where the script puts its lower edge.
+    const seen = { width: 360, height: 740, offsetLeft: 0, offsetTop: 0, scale: 1 };
+    const w = await startWindow(seen);
+    w.boxes.set(w.panel, { right: 336, get bottom() { return 740 - parseFloat(w.panel.style.bottom || "24"); } });
+    w.click(w.button);
+    seen.height = 440;
+    w.send(seen, "resize");
+    const { bottom, maxWidth, maxHeight } = w.panel.style;
+    seen.offsetTop = 100;
+    w.send(seen, "scroll");
+    check("size: the window stays in the part of the page that shows above the keyboard of a phone, and follows it",
+      bottom === "324px" && /\b392px\b/.test(maxHeight) && /\b312px\b/.test(maxWidth) && w.panel.style.bottom === "224px");
   }
 
   console.log(failures === 0 ? "\nALL PASS" : `\n${failures} FAILURE(S)`);
