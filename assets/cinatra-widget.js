@@ -781,8 +781,9 @@
   // later click. The click of a script is not trusted, so it never ends a press.
   //
   // The mouse and a finger can press at the same time, so the script keeps them apart. While
-  // one button of the mouse is down, another one sends only mouse events, with the first one
-  // in `buttons`. The mouse events that follow the tap of a finger have no such other button.
+  // one button of the mouse is down, another one sends no pointerdown and no pointerup, but a
+  // pointermove and its mouse events, with the first one in `buttons`. The mouse events that
+  // follow the tap of a finger have no such other button.
   // ---------------------------------------------------------------------------
   function pointerOf(e) {
     if (/^pointer/.test(e.type)) return e.pointerType === 'touch' ? 'touch' : 'mouse';
@@ -1824,7 +1825,7 @@
     var pointer = pointerOf(e);
     if (!pointer || (e.type === 'mousedown' && e.button !== 0)) return;
     pressedOnWidget[pointer] = isOnWidget(e);
-    if (pointer === 'mouse') circleDragMoved = false;
+    if (pointer === 'mouse') { circleDragMoved = false; endDrag(); }
   }
   // Both events: a page can cancel the pointerdown, and then no mousedown comes. The main button
   // that goes down while another one is down sends no pointerdown.
@@ -1859,7 +1860,8 @@
 
   // The end of both drags. The capture phase sees each move and each release, also one that a
   // control of the page stops. A release that the page never gets (outside of the browser, above
-  // a frame, taken by a menu) shows at the next move, which comes without the main button.
+  // a frame, taken by a menu) shows at the next move, which comes without the main button, or
+  // at the next press.
   function endDrag() {
     circleDragging = false;
     resizeDragging = false;

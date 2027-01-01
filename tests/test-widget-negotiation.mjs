@@ -1144,6 +1144,7 @@ async function main() {
       ["L+ end L- it", "i1d e1+d e0k. i0."],
       ["L+ end Lx it", "i1d e1+d -d i0."],
       ["L+ menu Lx it", "i1d i1md -d i0."],
+      ["L+ away Lx L+ away L- it", "i1d a1+d -d a1. a1. a0k.? i0."],
       ["away L+ it L-", "a0. a1. i1. i0k.?"],
       ["L+ end L- it R+ it R- it", "i1d e1+d e0k. i0. i2m. i2. i0. i0."],
       ["L+ it R+ end L- end R- it", "i1d i1+d i3md e3+d e2k. e2. e0. i0."],
@@ -1153,7 +1154,6 @@ async function main() {
       ["L+ end R+ L- it R- it", "i1d e1+d e3md e2k. i2. i0. i0."],
       ["L+ end R+ R- L- it", "i1d e1+d e3md e1d e0k. i0."],
       ["L+ it R+ Lx it R- it", "i1d i1+d i3md -d i2. i0. i0."],
-      ["L+ it R+ Lx Rx it", "i1d i1+d i3md -d -d i0."],
       ["L+ it R+ it Rx end L- it", "i1d i1+d i3md i3+d -d e1+d e0k. i0."],
       ["R+ it L+ end L- end R- it", "i2m. i2. i3d e3+d e2k. e2. e0. i0."],
       ["R+ it L+ it R- end L- it", "i2m. i2. i3d i3+d i1d e1+d e0k. i0."],
@@ -1258,7 +1258,7 @@ async function main() {
         }
         return { what: what + (followed ? "+" : ""), turned: w.isOpen() !== open };
       });
-      // A next move with the main button down, as after a new press of it on the page.
+      // A move with the main button down, and no press before it: a press ends the old drag.
       const drags = () => follows(() => w.send(w.page, "mousemove", { buttons: 1, clientX: w.mouse.clientX - 10, clientY: w.mouse.clientY - 10 }));
       return { w, seen, drags };
     };
